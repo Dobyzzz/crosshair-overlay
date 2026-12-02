@@ -63,7 +63,7 @@ namespace CrosshairOverlay
         Panel[] elemPanels;
         Timer fastTimer, slowTimer;
         readonly List<Action> refreshers = new List<Action>();
-        bool dirty, exiting, balloonShown, hotkeyFail, cleaned, saveErrorShown;
+        bool dirty, exiting, balloonShown, hotkeyFail, cleaned, saveErrorShown, hiddenNoticeShown;
         double hue;
         int slowTicks;
         uint lastPid = uint.MaxValue;
@@ -990,6 +990,8 @@ namespace CrosshairOverlay
                          "In Valorant, set Display Mode to Windowed Fullscreen so the crosshair shows over the game.";
             string parity = ParityWarning();
             if (parity != null) msg = parity + "\n\n" + msg;
+            if (cfg.OnlyValorant) msg = "Only shows while the Valorant window is in front (and while this window is open).\n\n" + msg;
+            if (!cfg.Visible) msg = "The crosshair is HIDDEN. Press " + KeyName(cfg.ToggleKey) + " or turn on the switch at the bottom left.\n\n" + msg;
             if (hotkeyFail) msg += "\n\nNote: another app is using a hotkey. Pick a different key in Settings.";
             hint.Text = msg;
             if (trayToggle != null) trayToggle.Checked = cfg.Visible;
@@ -1021,6 +1023,12 @@ namespace CrosshairOverlay
         {
             slowTicks++;
             UpdateOverlay(false);
+            // entering the game with the crosshair switched off: say so once per run
+            if (!cfg.Visible && !hiddenNoticeShown && slowTicks % 4 == 0 && IsGameForeground() && tray != null)
+            {
+                hiddenNoticeShown = true;
+                tray.ShowBalloonTip(4000, AppInfo.Name, "The crosshair is hidden. Press " + KeyName(cfg.ToggleKey) + " to show it.", ToolTipIcon.Info);
+            }
             if (overlay.Visible && slowTicks % 4 == 0) overlay.BringToTop();
             if (dirty && slowTicks % 8 == 0) SaveCurrent();
         }
@@ -1041,13 +1049,29 @@ namespace CrosshairOverlay
             IntPtr h = Native.GetForegroundWindow();
             uint pid;
             Native.GetWindowThreadProcessId(h, out pid);
+            // 1) the game's window: Unreal Engine window class with "VALORANT" in the title.
+            //    This only reads the window itself, so the anti-cheat can't block it. Cheap, so checked every time.
+            var cls = new StringBuilder(64);
+            var title = new StringBuilder(128);
+            Native.GetClassName(h, cls, cls.Capacity);
+            Native.GetWindowText(h, title, title.Capacity);
+            if (cls.ToString() == "UnrealWindow" && title.ToString().IndexOf("VALORANT", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+
+            // 2) fallback: the process name, read from the system process list (cached per process)
             if (pid == lastPid) return lastIsGame;
             lastPid = pid;
             lastIsGame = false;
             try
             {
-                using (Process p = Process.GetProcessById((int)pid))
-                    lastIsGame = p.ProcessName.StartsWith("VALORANT", StringComparison.OrdinalIgnoreCase);
+                foreach (Process p in Process.GetProcessesByName("VALORANT-Win64-Shipping"))
+                {
+                    if (p.Id == pid) lastIsGame = true;
+                    p.Dispose();
+                }
+                if (!lastIsGame)
+                    using (Process p = Process.GetProcessById((int)pid))
+                        lastIsGame = p.ProcessName.StartsWith("VALORANT", StringComparison.OrdinalIgnoreCase);
             }
             catch { }
             return lastIsGame;
