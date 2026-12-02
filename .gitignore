@@ -1,0 +1,6 @@
+# build output (published on the Releases page instead)
+*.exe
+dist/
+*.tmp
+# design scratch
+logo_options.png

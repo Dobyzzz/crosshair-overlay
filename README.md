@@ -1,1 +1,78 @@
-# crosshair-overlay
+<p align="center">
+  <img src="logo_preview.png" alt="Crosshair Overlay logo" width="520">
+</p>
+
+# Crosshair Overlay
+
+A free crosshair overlay for **Valorant** on Windows. Pick from 745 popular pro and community crosshairs, or design your own, and it is drawn on top of the game.
+
+**[⬇ Download the latest version](https://github.com/Jinglebell050/crosshair-overlay/releases/latest)** (file: `CrosshairOverlay-Setup.exe`)
+
+## Features
+
+- **Library**: 745 crosshairs (Pro, Competitive, Streamer, Fun), sorted by popularity, with search
+- **Editor**: inner lines, outer lines, center dot, circle, outline, colors, rainbow mode, rotation
+- **Saved**: keep your own designs and the crosshairs you like; import Valorant crosshair codes (`0;P;...`)
+- **Pixel-exact**: the crosshair is placed on the exact center of the screen, drawn with the same pixel rules as the Valorant crosshair preview
+- **Hotkeys**: F8 show / hide crosshair, F9 open / hide the window (changeable)
+- Starts with Windows (optional), runs quietly in the tray, updates itself from this page
+
+## Install
+
+1. Download `CrosshairOverlay-Setup.exe` from [Releases](https://github.com/Jinglebell050/crosshair-overlay/releases/latest) and run it.
+2. If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. This appears because the file is not signed with a paid code-signing certificate.
+3. In Valorant, set **Settings → Video → Display Mode** to **Windowed Fullscreen**, and turn off the in-game crosshair.
+
+Works on Windows 10 and 11. No admin rights needed. Uninstall any time from **Settings → Apps → Installed apps**.
+
+## Is it safe?
+
+- The app **only draws on top of your screen**, like any overlay window. It does **not** read or change game files or game memory, and it does not inject anything into the game.
+- The only internet access is a check of this repository's latest release (GitHub API), to show the **Update** button when a new version exists. Nothing about you or your PC is sent.
+- Settings are stored on your PC in `%APPDATA%\CrosshairOverlay`.
+- The full source code is in this repository, so anyone can read exactly what it does.
+
+> Note: Riot Games does not officially support third-party crosshair overlays. Use it at your own risk.
+
+### Check that your download is the real file
+
+Each release lists the SHA-256 of `CrosshairOverlay-Setup.exe` (GitHub shows it next to the file). To check your copy, open PowerShell in the download folder and run:
+
+```powershell
+Get-FileHash .\CrosshairOverlay-Setup.exe -Algorithm SHA256
+```
+
+The value must match the one on the release page. You can also upload the file to [VirusTotal](https://www.virustotal.com) for a second opinion.
+
+| Version | SHA-256 of `CrosshairOverlay-Setup.exe` |
+|---|---|
+| 1.1.0 | `e5d9655e829a8972821c50a4199ad048a3c0b2e1f0c3d470a71f91eddf69567e` |
+
+## Build it yourself
+
+You only need Windows; the C# compiler from .NET Framework 4 is already part of Windows.
+
+```powershell
+git clone https://github.com/Jinglebell050/crosshair-overlay.git
+cd crosshair-overlay
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+This creates `CrosshairOverlay.exe` (the app) and `dist\CrosshairOverlay-Setup.exe` (the installer).
+
+| File | What it does |
+|---|---|
+| `CrosshairOverlay.cs` | Crosshair settings, Valorant code reader, renderer, the click-through overlay window |
+| `MainForm.cs` | The app window: Library, Saved, Editor, Settings, tray and hotkeys |
+| `Controls.cs`, `Grid.cs` | The custom dark UI controls and the crosshair card grid |
+| `Updater.cs` | Checks this repository's latest release for a newer version |
+| `Setup.cs` | Installer and uninstaller |
+| `Logo.cs`, `IconBuilder.cs` | Draws the logo and builds the `.ico` file |
+| `AppInfo.cs` | App name, version, update source, start-with-Windows setting |
+| `presets.tsv` | The crosshair library (name, tags, Valorant code) |
+| `build.ps1`, `release.ps1` | Build the app and installer / publish a release |
+
+## Credits
+
+The crosshair names and codes in the Library come from [strats.gg](https://strats.gg/valorant/crosshairs).
+Valorant is a trademark of Riot Games. This project is not affiliated with or endorsed by Riot Games.
