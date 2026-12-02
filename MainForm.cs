@@ -832,7 +832,6 @@ namespace CrosshairOverlay
 
             Section(st, "DISPLAY");
             Toggle(st, "Show crosshair", () => cfg.Visible, v => cfg.Visible = v);
-            Toggle(st, "Only show while Valorant is in front", () => cfg.OnlyValorant, v => cfg.OnlyValorant = v);
             Choice(st, "Monitor", monitors, () => cfg.Monitor, v => cfg.Monitor = v);
 
             Section(st, "POSITION");
@@ -1015,7 +1014,6 @@ namespace CrosshairOverlay
                          "Valorant: set Display Mode to Windowed Fullscreen.";
             string parity = ParityWarning();
             if (parity != null) msg = parity + "\n\n" + msg;
-            if (cfg.OnlyValorant) msg = "Only shows while the Valorant window is in front (and while this window is open).\n\n" + msg;
             if (!cfg.Visible) msg = "Crosshair is hidden. Press " + KeyName(cfg.ToggleKey) + " to show it.\n\n" + msg;
             if (hotkeyFail) msg += "\n\nNote: another app is using a hotkey. Pick a different key in Settings.";
             hint.Text = msg;
@@ -1105,7 +1103,8 @@ namespace CrosshairOverlay
         void UpdateOverlay(bool force)
         {
             if (overlay == null) return;
-            bool show = cfg.Visible && (!cfg.OnlyValorant || IsGameForeground() || Form.ActiveForm == this);
+            // shown whenever it is switched on, on top of any game or window
+            bool show = cfg.Visible;
             if (!show)
             {
                 if (overlay.Visible) overlay.Hide();
@@ -1239,9 +1238,11 @@ namespace CrosshairOverlay
 
         static Settings LoadCurrent()
         {
-            try { if (File.Exists(CurrentFile)) return Settings.Parse(File.ReadAllText(CurrentFile, Encoding.UTF8)); }
+            Settings s = new Settings();
+            try { if (File.Exists(CurrentFile)) s = Settings.Parse(File.ReadAllText(CurrentFile, Encoding.UTF8)); }
             catch { }
-            return new Settings();
+            s.OnlyValorant = false; // option removed in 1.2.1; older settings may still have it on
+            return s;
         }
 
         void SaveCurrent()

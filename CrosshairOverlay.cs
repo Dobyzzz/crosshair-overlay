@@ -19,7 +19,7 @@ namespace CrosshairOverlay
     {
         // general
         public bool Visible = true;
-        public bool OnlyValorant = false;
+        public bool OnlyValorant = false; // no longer used (kept so older settings files still load)
         public int Monitor = 0;
         public int OffsetX = 0;
         public int OffsetY = 0;
