@@ -356,7 +356,7 @@ namespace CrosshairOverlay
                 if (cat == 2 && !p.HasTag("competitive")) continue;
                 if (cat == 3 && !p.HasTag("streamer")) continue;
                 if (cat == 4 && !p.HasTag("funny")) continue;
-                // rank inside the chosen category, counted before the search filter (same numbering as the site)
+                // rank inside the chosen category, counted before the search filter
                 rank++;
                 p.ShownRank = rank;
                 if (q.Length > 0 && p.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
@@ -436,7 +436,7 @@ namespace CrosshairOverlay
         {
             if (libCount != null)
             {
-                string what = libChips.Index == CatBasic ? "basic crosshairs" : "crosshairs from strats.gg, most popular first";
+                string what = libChips.Index == CatBasic ? "basic crosshairs" : "crosshairs, most popular first";
                 libCount.Text = libGrid.Items.Count + " " + what;
             }
             if (savedCount != null)
@@ -575,7 +575,7 @@ namespace CrosshairOverlay
                         string[] tags = f[1].Length > 0 ? f[1].Split(',') : new string[0];
                         string nm = f[0].Trim();
                         var p = new Preset(nm, TagText(tags), st) { Tags = tags, Rank = rank, Code = f[2] };
-                        // the site's id never changes, so a heart survives list updates
+                        // the crosshair's id never changes, so a heart survives list updates
                         p.Key = f.Length > 3 && f[3].Trim().Length > 0 ? "sg:" + f[3].Trim() : "sg:" + nm + "|" + f[2];
                         p.LegacyKey = "sg:" + nm + "|" + f[2];
                         list.Add(p);

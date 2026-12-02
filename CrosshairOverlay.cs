@@ -157,7 +157,7 @@ namespace CrosshairOverlay
             s.DotOpacity = Pct(kv, "a", 1);
 
             // Lines with "firing error" on (the default) are drawn 4 px further out,
-            // unless "override firing error with crosshair offset" (m) is on. Same rule as strats.gg's preview.
+            // unless "override firing error with crosshair offset" (m) is on.
             bool overrideFe = Num(kv, "m", 0) != 0;
 
             s.Inner = Num(kv, "0b", 1) != 0;
@@ -191,7 +191,7 @@ namespace CrosshairOverlay
         static int Pct(Dictionary<string, string> kv, string k, double def) { return Math.Max(0, Math.Min(100, (int)Math.Round(Num(kv, k, def) * 100))); }
     }
 
-    // Pixel rules follow the Valorant crosshair model as drawn by strats.gg's preview:
+    // Pixel rules follow the Valorant crosshair model:
     //  - pixel 0 is the centre pixel (placed on screen pixel Width/2, Height/2), so even sizes are centred
     //    on the exact screen centre and odd sizes sit on pixel -1 (one pixel left/up), like the game preview;
     //  - each part is filled, then its outline is drawn around it, in the order inner lines, dot, outer lines,

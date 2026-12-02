@@ -72,7 +72,6 @@ This creates `CrosshairOverlay.exe` (the app) and `dist\CrosshairOverlay-Setup.e
 | `presets.tsv` | The crosshair library (name, tags, Valorant code) |
 | `build.ps1`, `release.ps1` | Build the app and installer / publish a release |
 
-## Credits
+## Disclaimer
 
-The crosshair names and codes in the Library come from [strats.gg](https://strats.gg/valorant/crosshairs).
 Valorant is a trademark of Riot Games. This project is not affiliated with or endorsed by Riot Games.
