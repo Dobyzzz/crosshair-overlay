@@ -11,7 +11,7 @@ A free, lightweight, customizable **external desktop crosshair overlay** for Win
 ## Features
 
 - **Freely Customizable Editor**: fine-tune every pixel directly inside the app — inner lines, outer lines, center dot (square or round), circle ring, outline, custom hex colors, rainbow RGB mode, rotation, T-style, split vertical lengths, and exact X/Y screen offset
-- **Curated Preset Library (98 crosshairs)**: pick instantly from **Featured**, **Pro Roster**, **Originals** (exclusive designs crafted for this app), **Aim Styles**, and **Fun & Meme**
+- **Curated Preset Library (72 crosshairs)**: pick instantly from **Featured**, **Esports**, **Originals** (exclusive designs crafted for this app), **Aim Styles**, and **Fun & Meme**
 - **Saved Collection**: save your own custom designs and favorite presets with a heart so you can switch between them anytime
 - **Live Pixel-Grid Preview**: inspect your crosshair at 1×–10× zoom against Dark, Light, or Wall backdrops with center alignment markers
 - **Pixel-Exact Centering**: renders a crisp, click-through transparent overlay locked to the exact center of your chosen monitor
@@ -47,7 +47,7 @@ The value must match the one on the release page. You can also upload the file t
 
 | Version | SHA-256 of `CrosshairOverlay-Setup.exe` |
 |---|---|
-| 1.0.0 | `70ac7cc64c03855286604cc36c23fe293ca6bfe9a753f3d17809f05ceb1d87cd` |
+| 1.0.0 | `1b38a19a6dd76f18805f4c217bd19d7c232296f2745c4a96b857231d14f6589f` |
 
 ## Build it yourself
 

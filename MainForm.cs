@@ -372,7 +372,7 @@ namespace CrosshairOverlay
 
         // ---------- Library ----------
 
-        static readonly string[] LibCategories = { "Featured", "Pro Roster", "Originals", "Aim Styles", "Fun & Meme" };
+        static readonly string[] LibCategories = { "Featured", "Esports", "Originals", "Aim Styles", "Fun & Meme" };
 
         PresetGrid MakeGrid(Panel page, Stacker st)
         {
@@ -392,7 +392,7 @@ namespace CrosshairOverlay
 
             libChips = st.Add(new ChipBar(LibCategories), D(34), D(10));
             libChips.Changed = i => FilterLibrary(false);
-            libSearch = st.Add(new TextField("Search presets or styles, e.g. Neon, Shuriken, TenZ") { LeadingIcon = IconKind.Search }, D(40), D(8));
+            libSearch = st.Add(new TextField("Search presets or styles, e.g. Neon, Shuriken, Cyan") { LeadingIcon = IconKind.Search }, D(40), D(8));
             libSearch.Box.TextChanged += delegate { FilterLibrary(false); };
             libCount = st.Add(new TextLabel(), D(20), D(8));
             libGrid = MakeGrid(page, st);
@@ -415,7 +415,7 @@ namespace CrosshairOverlay
             var list = new List<Preset>();
             foreach (Preset p in allPresets)
             {
-                if (cat == 1 && !p.HasTag("pro")) continue;
+                if (cat == 1 && !p.HasTag("esports")) continue;
                 if (cat == 2 && !p.HasTag("original")) continue;
                 if (cat == 3 && !p.HasTag("style")) continue;
                 if (cat == 4 && !p.HasTag("fun")) continue;
@@ -492,7 +492,7 @@ namespace CrosshairOverlay
         {
             if (libCount != null)
             {
-                string[] labels = { "curated crosshairs", "pro player crosshairs", "Studio Original designs", "aim-style presets", "fun & meme crosshairs" };
+                string[] labels = { "curated crosshairs", "esports precision presets", "Studio Original designs", "aim-style presets", "fun & meme crosshairs" };
                 string what = libChips.Index >= 0 && libChips.Index < labels.Length ? labels[libChips.Index] : "crosshairs";
                 libCount.Text = libGrid.Items.Count + " " + what;
             }
@@ -606,18 +606,18 @@ namespace CrosshairOverlay
                         Settings st;
                         try { st = ProfileCode.Parse(f[2]); } catch { continue; }
                         rank++;
-                        string[] tags = f[1].Length > 0 ? f[1].Split(',') : new string[] { "pro" };
+                        string[] tags = f[1].Length > 0 ? f[1].Split(',') : new string[] { "esports" };
                         string nm = f[0].Trim();
-                        string desc = f.Length > 4 && f[4].Trim().Length > 0 ? f[4].Trim() : "Pro Player";
+                        string desc = f.Length > 4 && f[4].Trim().Length > 0 ? f[4].Trim() : "Esports Preset";
                         var p = new Preset(nm, desc, st)
                         {
                             Tags = tags,
                             Rank = rank,
                             Code = f[2],
-                            Badge = "PRO",
+                            Badge = "ESPORTS",
                             BadgeRgb = 0xf59e0b
                         };
-                        p.Key = f.Length > 3 && f[3].Trim().Length > 0 ? f[3].Trim() : "pro:" + nm.ToLowerInvariant();
+                        p.Key = f.Length > 3 && f[3].Trim().Length > 0 ? f[3].Trim() : "esp:" + nm.ToLowerInvariant();
                         p.LegacyKey = "sg:" + nm + "|" + f[2];
                         list.Add(p);
                     }
