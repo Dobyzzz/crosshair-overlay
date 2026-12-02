@@ -15,6 +15,7 @@ A free crosshair overlay for **Valorant** on Windows. Pick from 745 popular pro 
 - **Saved**: keep your own designs and the crosshairs you like; import Valorant crosshair codes (`0;P;...`)
 - **Pixel-exact**: the crosshair is placed on the exact center of the screen, drawn with the same pixel rules as the Valorant crosshair preview
 - **Hotkeys**: F8 show / hide crosshair, F9 open / hide the window (changeable)
+- Light (white + orange) and dark themes, switchable in Settings
 - Starts with Windows (optional), runs quietly in the tray, updates itself from this page
 
 ## Install
@@ -46,6 +47,7 @@ The value must match the one on the release page. You can also upload the file t
 
 | Version | SHA-256 of `CrosshairOverlay-Setup.exe` |
 |---|---|
+| 1.2.0 | `6ef3ae51567ca577fd39c3581c16dbb0c18f911d2af9e3f8e1385b462599664a` |
 | 1.1.0 | `e5d9655e829a8972821c50a4199ad048a3c0b2e1f0c3d470a71f91eddf69567e` |
 
 ## Build it yourself

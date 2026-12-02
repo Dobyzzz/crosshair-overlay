@@ -284,7 +284,7 @@ namespace CrosshairOverlay
         Stacker NewPage(Panel content, string title, string sub, out Panel page)
         {
             var pg = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = T.Main, Visible = false };
-            pg.HandleCreated += delegate { T.SetWindowTheme(pg.Handle, "DarkMode_Explorer", null); };
+            pg.HandleCreated += delegate { T.SetWindowTheme(pg.Handle, T.ScrollTheme, null); };
             content.Controls.Add(pg);
             page = pg;
             var st = new Stacker(pg, D(26), D(24), D(ContentW));
@@ -491,7 +491,7 @@ namespace CrosshairOverlay
             Settings c = s.Clone(), d = new Settings();
             c.Visible = d.Visible; c.OnlyValorant = d.OnlyValorant; c.Monitor = d.Monitor;
             c.OffsetX = d.OffsetX; c.OffsetY = d.OffsetY; c.ToggleKey = d.ToggleKey; c.MenuKey = d.MenuKey;
-            c.EvenLock = d.EvenLock;
+            c.EvenLock = d.EvenLock; c.LightTheme = d.LightTheme;
             return c.Serialize(';');
         }
 
@@ -826,6 +826,10 @@ namespace CrosshairOverlay
             string[] keyNames = new string[HotkeyChoices.Length];
             for (int i = 0; i < keyNames.Length; i++) keyNames[i] = HotkeyChoices[i].ToString();
 
+            Section(st, "APPEARANCE");
+            Choice(st, "Theme", new[] { "Light  (white + orange)", "Dark  (black + teal)" }, () => cfg.LightTheme ? 0 : 1,
+                v => { cfg.LightTheme = v == 0; ApplyThemeNow(); });
+
             Section(st, "DISPLAY");
             Toggle(st, "Show crosshair", () => cfg.Visible, v => cfg.Visible = v);
             Toggle(st, "Only show while Valorant is in front", () => cfg.OnlyValorant, v => cfg.OnlyValorant = v);
@@ -948,6 +952,27 @@ namespace CrosshairOverlay
 
         void RefreshControls() { foreach (Action a in refreshers) a(); }
 
+        // switch the whole window to the chosen theme right away
+        void ApplyThemeNow()
+        {
+            if (T.Light == cfg.LightTheme) return;
+            SuspendLayout();
+            T.SetTheme(cfg.LightTheme, this);
+            T.StyleTitleBar(Handle);
+            foreach (Panel pg in pages)
+                if (pg.IsHandleCreated) T.SetWindowTheme(pg.Handle, T.ScrollTheme, null);
+            ResumeLayout(true);
+            Invalidate(true);
+        }
+
+        // theme saved last time, read before any window is created
+        public static bool PeekLightTheme()
+        {
+            try { if (File.Exists(CurrentFile)) return Settings.Parse(File.ReadAllText(CurrentFile, Encoding.UTF8)).LightTheme; }
+            catch { }
+            return true;
+        }
+
         void SelectPage(int i)
         {
             for (int k = 0; k < pages.Length; k++)
@@ -987,11 +1012,11 @@ namespace CrosshairOverlay
                 elemCards[i].Invalidate();
             }
             string msg = KeyName(cfg.ToggleKey) + "  =  Show / hide crosshair\n" + KeyName(cfg.MenuKey) + "  =  Open / hide this window\n\n" +
-                         "In Valorant, set Display Mode to Windowed Fullscreen so the crosshair shows over the game.";
+                         "Valorant: set Display Mode to Windowed Fullscreen.";
             string parity = ParityWarning();
             if (parity != null) msg = parity + "\n\n" + msg;
             if (cfg.OnlyValorant) msg = "Only shows while the Valorant window is in front (and while this window is open).\n\n" + msg;
-            if (!cfg.Visible) msg = "The crosshair is HIDDEN. Press " + KeyName(cfg.ToggleKey) + " or turn on the switch at the bottom left.\n\n" + msg;
+            if (!cfg.Visible) msg = "Crosshair is hidden. Press " + KeyName(cfg.ToggleKey) + " to show it.\n\n" + msg;
             if (hotkeyFail) msg += "\n\nNote: another app is using a hotkey. Pick a different key in Settings.";
             hint.Text = msg;
             if (trayToggle != null) trayToggle.Checked = cfg.Visible;
@@ -1132,14 +1157,7 @@ namespace CrosshairOverlay
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            try
-            {
-                int on = 1;
-                if (T.DwmSetWindowAttribute(Handle, 20, ref on, 4) != 0) T.DwmSetWindowAttribute(Handle, 19, ref on, 4);
-                int caption = 0x181311; // COLORREF (BGR) of the sidebar color
-                T.DwmSetWindowAttribute(Handle, 35, ref caption, 4);
-            }
-            catch { }
+            T.StyleTitleBar(Handle);
             RegisterHotkeys();
         }
 
@@ -1242,6 +1260,7 @@ namespace CrosshairOverlay
             p.ToggleKey = cfg.ToggleKey;
             p.MenuKey = cfg.MenuKey;
             p.EvenLock = cfg.EvenLock;
+            p.LightTheme = cfg.LightTheme;
             cfg = p;
             RefreshControls();
             Changed();
@@ -1346,6 +1365,7 @@ namespace CrosshairOverlay
                 Application.SetCompatibleTextRenderingDefault(false);
                 float scale = 1f;
                 using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f;
+                T.Light = MainForm.PeekLightTheme();
                 T.Init(scale);
                 Application.Run(new MainForm { StartHidden = tray });
             }

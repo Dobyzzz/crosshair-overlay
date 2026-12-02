@@ -23,6 +23,13 @@ namespace CrosshairOverlay
             Application.SetCompatibleTextRenderingDefault(false);
             float scale = 1f;
             using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f;
+            // use the same theme the user picked in the app (white + orange if nothing saved yet)
+            try
+            {
+                string cur = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrosshairOverlay", "current.txt");
+                if (File.Exists(cur)) T.Light = Settings.Parse(File.ReadAllText(cur, System.Text.Encoding.UTF8)).LightTheme;
+            }
+            catch { }
             T.Init(scale);
             bool uninstall = Array.IndexOf(args, "/uninstall") >= 0;
             // "/auto" = started by the app's Update button: install straight away and reopen the app
@@ -161,14 +168,7 @@ namespace CrosshairOverlay
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            try
-            {
-                int on = 1;
-                if (T.DwmSetWindowAttribute(Handle, 20, ref on, 4) != 0) T.DwmSetWindowAttribute(Handle, 19, ref on, 4);
-                int caption = 0x201a17; // COLORREF (BGR) of the window colour
-                T.DwmSetWindowAttribute(Handle, 35, ref caption, 4);
-            }
-            catch { }
+            T.StyleTitleBar(Handle);
         }
 
         static bool SafeStartupEnabled() { try { return AppInfo.StartupEnabled(); } catch { return false; } }

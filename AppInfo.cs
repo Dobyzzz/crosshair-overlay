@@ -9,9 +9,9 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Crosshair overlay for Valorant")]
 [assembly: AssemblyCompany("Crosshair Overlay")]
 [assembly: AssemblyCopyright("Crosshair Overlay")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
-[assembly: AssemblyInformationalVersion("1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyInformationalVersion("1.2.0")]
 
 namespace CrosshairOverlay
 {
@@ -19,7 +19,7 @@ namespace CrosshairOverlay
     {
         public const string Name = "Crosshair Overlay";
         // Bump this (and the three assembly versions above) for every release.
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
         // GitHub repository ("owner/name") whose Releases deliver updates. Empty = update check off.
         public const string UpdateRepo = "Jinglebell050/crosshair-overlay";
         public const string ExeName = "CrosshairOverlay.exe";

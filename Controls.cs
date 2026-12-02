@@ -16,24 +16,86 @@ namespace CrosshairOverlay
 
         public static Color Rgb(int rgb) { return Color.FromArgb(255, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
 
-        public static readonly Color Side = Rgb(0x111318);
-        public static readonly Color Main = Rgb(0x171a20);
-        public static readonly Color Card = Rgb(0x1f232b);
-        public static readonly Color CardHi = Rgb(0x2a2f3a);
-        public static readonly Color Border = Rgb(0x323844);
-        public static readonly Color Text = Rgb(0xe8eaef);
-        public static readonly Color Dim = Rgb(0x8b93a1);
-        public static readonly Color Accent = Rgb(0x2dd4bf);
-        public static readonly Color AccentHi = Rgb(0x5eead4);
-        public static readonly Color AccentText = Rgb(0x04211e);
-        public static readonly Color Danger = Rgb(0xef4444);
-        public static readonly Color Thumb = Rgb(0x0d0f13);
+        // Theme. true = white with orange accent, false = the original dark teal look.
+        public static bool Light = true;
+
+        public static Color Side, Main, Card, CardHi, Border, Text, Dim, Accent, AccentHi, AccentText, Danger, Thumb;
+        // Field: small input surfaces (sliders' +/- and value boxes, text boxes, info boxes)
+        // HoverBorder: card outline on hover; Knob*: slider handle; Ring: selected colour swatch; HoverText: row text on hover
+        public static Color Field, HoverBorder, Knob, KnobBorder, Ring, HoverText;
+        public static bool DarkTitleBar;
+        public static int CaptionBgr;            // title bar colour as COLORREF (0x00BBGGRR)
+        public static string ScrollTheme;        // visual style for scroll bars
+
+        static void ApplyTheme()
+        {
+            Danger = Rgb(0xef4444);
+            if (Light)
+            {
+                Side = Rgb(0xffffff); Main = Rgb(0xf4f5f7); Card = Rgb(0xffffff); CardHi = Rgb(0xfff3ea);
+                Border = Rgb(0xe3e6eb); Text = Rgb(0x1d2129); Dim = Rgb(0x6b7280);
+                Accent = Rgb(0xf97316); AccentHi = Rgb(0xfb8a3c); AccentText = Rgb(0xffffff);
+                Thumb = Rgb(0x1c1f26); Field = Rgb(0xf1f3f6); HoverBorder = Rgb(0xf9b98a);
+                Knob = Rgb(0xffffff); KnobBorder = Accent; Ring = Text; HoverText = Rgb(0x000000);
+                DarkTitleBar = false; CaptionBgr = 0xffffff; ScrollTheme = "Explorer";
+            }
+            else
+            {
+                Side = Rgb(0x111318); Main = Rgb(0x171a20); Card = Rgb(0x1f232b); CardHi = Rgb(0x2a2f3a);
+                Border = Rgb(0x323844); Text = Rgb(0xe8eaef); Dim = Rgb(0x8b93a1);
+                Accent = Rgb(0x2dd4bf); AccentHi = Rgb(0x5eead4); AccentText = Rgb(0x04211e);
+                Thumb = Rgb(0x0d0f13); Field = Card; HoverBorder = Rgb(0x3d4452);
+                Knob = Color.White; KnobBorder = Color.Empty; Ring = Color.White; HoverText = Color.White;
+                DarkTitleBar = true; CaptionBgr = 0x181311; ScrollTheme = "DarkMode_Explorer";
+            }
+        }
+
+        // Order matters when two colours are equal: Field before Card, Side before Card.
+        static Color[] Palette() { return new[] { Side, Main, Field, Card, CardHi, Border, Text, Dim, Accent, Thumb }; }
+
+        // Switch theme while the app is open: swaps the colours of every control under `root`.
+        public static void SetTheme(bool light, Control root)
+        {
+            Color[] from = Palette();
+            Light = light;
+            ApplyTheme();
+            Color[] to = Palette();
+            Recolor(root, from, to);
+        }
+
+        static Color Map(Color c, Color[] from, Color[] to)
+        {
+            for (int i = 0; i < from.Length; i++) if (from[i].ToArgb() == c.ToArgb()) return to[i];
+            return c;
+        }
+
+        static void Recolor(Control c, Color[] from, Color[] to)
+        {
+            c.BackColor = Map(c.BackColor, from, to);
+            c.ForeColor = Map(c.ForeColor, from, to);
+            foreach (Control child in c.Controls) Recolor(child, from, to);
+            c.Invalidate();
+        }
+
+        // title bar colours for any window of the app
+        public static void StyleTitleBar(IntPtr hwnd)
+        {
+            try
+            {
+                int dark = DarkTitleBar ? 1 : 0;
+                if (DwmSetWindowAttribute(hwnd, 20, ref dark, 4) != 0) DwmSetWindowAttribute(hwnd, 19, ref dark, 4);
+                int caption = CaptionBgr;
+                DwmSetWindowAttribute(hwnd, 35, ref caption, 4);
+            }
+            catch { }
+        }
 
         public static Font Body, Small, Bold, Title, Logo, Icon, IconSmall;
 
         public static void Init(float scale)
         {
             S = scale;
+            ApplyTheme();
             const string fam = "Segoe UI";
             Body = new Font(fam, 9.5f);
             Small = new Font(fam, 8.5f);
@@ -197,7 +259,7 @@ namespace CrosshairOverlay
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = Prep(e);
-            T.Fill(g, new RectangleF(0, 0, Width - 1, Height - 1), T.D(10), T.Card);
+            T.Fill(g, new RectangleF(0, 0, Width - 1, Height - 1), T.D(10), T.Field);
             int p = T.D(14);
             TextRenderer.DrawText(g, Text, T.Body, new Rectangle(p, p, Width - 2 * p, Height - 2 * p), T.Dim,
                 TextFormatFlags.WordBreak | TextFormatFlags.Left | TextFormatFlags.Top);
@@ -226,7 +288,7 @@ namespace CrosshairOverlay
             Graphics g = Prep(e);
             var r = new RectangleF(0, 0, Width - 1, Height - 1);
             if (Selected) T.Fill(g, r, T.D(8), T.CardHi);
-            else if (Hover) T.Fill(g, r, T.D(8), T.Card);
+            else if (Hover) T.Fill(g, r, T.D(8), T.Field);
             if (Selected) T.Fill(g, new RectangleF(0, Height / 2 - T.D(9), T.D(3), T.D(18)), T.D(2), T.Accent);
             T.Txt(g, Glyph, T.Icon, new Rectangle(T.D(14), 0, T.D(24), Height), Selected ? T.Accent : T.Dim, T.C);
             T.Txt(g, Text, Selected ? T.Bold : T.Body, new Rectangle(T.D(48), 0, Width - T.D(52), Height), Selected || Hover ? T.Text : T.Dim, T.L);
@@ -280,7 +342,7 @@ namespace CrosshairOverlay
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = Prep(e);
-            T.Txt(g, Text, T.Body, new Rectangle(0, 0, Width - T.D(60), Height), Hover ? Color.White : T.Text, T.L);
+            T.Txt(g, Text, T.Body, new Rectangle(0, 0, Width - T.D(60), Height), Hover ? T.HoverText : T.Text, T.L);
             Toggle.DrawSwitch(g, new RectangleF(Width - T.D(42), Height / 2 - T.D(11), T.D(42), T.D(22)), on);
         }
     }
@@ -362,15 +424,16 @@ namespace CrosshairOverlay
             float kr = (drag || near) ? T.D(8) : T.D(7);
             if (drag || near)
                 using (var b = new SolidBrush(Color.FromArgb(55, T.Accent))) g.FillEllipse(b, kx - kr - T.D(5), Cy - kr - T.D(5), 2 * kr + T.D(10), 2 * kr + T.D(10));
-            using (var b = new SolidBrush(Color.White)) g.FillEllipse(b, kx - kr, Cy - kr, 2 * kr, 2 * kr);
-            T.Fill(g, ValR, T.D(7), T.Card);
+            using (var b = new SolidBrush(T.Knob)) g.FillEllipse(b, kx - kr, Cy - kr, 2 * kr, 2 * kr);
+            if (T.KnobBorder != Color.Empty) using (var kp = new Pen(T.KnobBorder, T.D(2))) g.DrawEllipse(kp, kx - kr, Cy - kr, 2 * kr, 2 * kr);
+            T.Fill(g, ValR, T.D(7), T.Field);
             T.Txt(g, val + Unit, T.Bold, ValR, T.Text, T.C);
         }
 
         void Btn(Graphics g, Rectangle r, string glyph)
         {
             bool h = Hover && r.Contains(M);
-            T.Fill(g, r, T.D(6), h ? T.CardHi : T.Card);
+            T.Fill(g, r, T.D(6), h ? T.CardHi : T.Field);
             T.Txt(g, glyph, T.IconSmall, r, h ? T.Accent : T.Dim, T.C);
         }
     }
@@ -400,7 +463,7 @@ namespace CrosshairOverlay
             Graphics g = Prep(e);
             T.Txt(g, Text, T.Body, new Rectangle(0, 0, LabelW - T.D(8), Height), T.Text, T.L);
             Rectangle b = Box;
-            T.Fill(g, b, T.D(8), Hover && b.Contains(M) ? T.CardHi : T.Card);
+            T.Fill(g, b, T.D(8), Hover && b.Contains(M) ? T.CardHi : T.Field);
             T.Txt(g, "", T.IconSmall, LeftR, LeftR.Contains(M) ? T.Accent : T.Dim, T.C);
             T.Txt(g, "", T.IconSmall, RightR, RightR.Contains(M) ? T.Accent : T.Dim, T.C);
             string s = Items.Length > 0 ? Items[idx] : "";
@@ -439,13 +502,13 @@ namespace CrosshairOverlay
             for (int i = 0; i < Sw.Length; i++)
             {
                 Rectangle r = SwR(i);
-                if (Sw[i] == val) { RectangleF rr = r; rr.Inflate(T.D(3), T.D(3)); T.Stroke(g, rr, T.D(8), Color.White, T.D(2)); }
+                if (Sw[i] == val) { RectangleF rr = r; rr.Inflate(T.D(3), T.D(3)); T.Stroke(g, rr, T.D(8), T.Ring, T.D(2)); }
                 T.Fill(g, r, T.D(6), T.Rgb(Sw[i]));
                 if (Sw[i] == 0) T.Stroke(g, r, T.D(6), T.Border, 1);
                 if (Hover && r.Contains(M) && Sw[i] != val) T.Stroke(g, r, T.D(6), T.Dim, 1);
             }
             Rectangle c = CustomR;
-            T.Fill(g, c, T.D(8), Hover && c.Contains(M) ? T.CardHi : T.Card);
+            T.Fill(g, c, T.D(8), Hover && c.Contains(M) ? T.CardHi : T.Field);
             var sq = new Rectangle(c.X + T.D(8), c.Y + T.D(7), T.D(16), T.D(16));
             T.Fill(g, sq, T.D(4), T.Rgb(val));
             T.Stroke(g, sq, T.D(4), T.Border, 1);
@@ -484,7 +547,7 @@ namespace CrosshairOverlay
         public TextField(string cue)
         {
             this.cue = cue;
-            Box = new TextBox { BorderStyle = BorderStyle.None, BackColor = T.Card, ForeColor = T.Text, Font = T.Body };
+            Box = new TextBox { BorderStyle = BorderStyle.None, BackColor = T.Field, ForeColor = T.Text, Font = T.Body };
             Box.HandleCreated += delegate { T.SendMessage(Box.Handle, 0x1501, (IntPtr)1, this.cue); };
             Box.GotFocus += delegate { Invalidate(); };
             Box.LostFocus += delegate { Invalidate(); };
@@ -502,7 +565,7 @@ namespace CrosshairOverlay
         {
             Graphics g = Prep(e);
             var r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
-            T.Fill(g, r, T.D(8), T.Card);
+            T.Fill(g, r, T.D(8), T.Field);
             T.Stroke(g, r, T.D(8), Box.Focused ? T.Accent : T.Border, 1);
         }
     }
@@ -525,7 +588,7 @@ namespace CrosshairOverlay
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = Prep(e);
-            T.Fill(g, new RectangleF(0, 0, Width - 1, Height - 1), T.D(9), T.Card);
+            T.Fill(g, new RectangleF(0, 0, Width - 1, Height - 1), T.D(9), T.Field);
             int w = SegW;
             for (int i = 0; i < Items.Length; i++)
             {
@@ -582,7 +645,7 @@ namespace CrosshairOverlay
             if (!string.IsNullOrEmpty(Sub))
                 T.Txt(g, Sub, T.Small, new Rectangle(left, ty + T.D(20), Width - left - T.D(6), T.D(18)), T.Dim, T.L | TextFormatFlags.EndEllipsis);
             if (Selected) T.Stroke(g, new RectangleF(1, 1, Width - 2, Height - 2), T.D(10), T.Accent, T.D(2));
-            else T.Stroke(g, r, T.D(10), Hover ? T.Rgb(0x3d4452) : T.Border, 1);
+            else T.Stroke(g, r, T.D(10), Hover ? T.HoverBorder : T.Border, 1);
             if (ShowDelete && Hover)
             {
                 Rectangle d = DelR;

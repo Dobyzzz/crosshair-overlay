@@ -317,7 +317,7 @@ namespace CrosshairOverlay
             T.Txt(g, p.Desc, T.Small, new Rectangle(r.X + T.D(10), ty + T.D(21), r.Width - T.D(16), T.D(18)), T.Dim, T.L | TextFormatFlags.EndEllipsis);
 
             if (sel) T.Stroke(g, new RectangleF(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), T.D(10), T.Accent, T.D(2));
-            else T.Stroke(g, rf, T.D(10), hov ? T.Rgb(0x3d4452) : T.Border, 1);
+            else T.Stroke(g, rf, T.D(10), hov ? T.HoverBorder : T.Border, 1);
         }
     }
 }

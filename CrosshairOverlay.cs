@@ -59,6 +59,8 @@ namespace CrosshairOverlay
         public bool OuterSplit = false;
         // keep line thickness and dot size on even numbers so every part is centred on the screen centre
         public bool EvenLock = true;
+        // app look: true = white + orange, false = dark + teal
+        public bool LightTheme = true;
         public int OuterLengthV = 2;
         // circle
         public bool Circle = false;
