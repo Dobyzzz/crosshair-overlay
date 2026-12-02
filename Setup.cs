@@ -122,7 +122,7 @@ namespace CrosshairOverlay
             installDir = uninstall ? (existing ?? Path.GetDirectoryName(Application.ExecutablePath)) : (existing ?? DefaultDir);
             string sub = uninstall ? "Version " + AppInfo.Version
                 : existing != null ? "Already installed — ready to update to v" + AppInfo.Version
-                : "Version " + AppInfo.Version + "  ·  Crosshair overlay for Valorant";
+                : "Version " + AppInfo.Version + "  ·  Customizable desktop crosshair overlay";
             header = new PageHeader(uninstall ? "Uninstall " + AppInfo.Name : AppInfo.Name, sub)
             {
                 Bounds = new Rectangle(D(102), D(23), D(452), D(58))
@@ -246,7 +246,7 @@ namespace CrosshairOverlay
                 lt.InvokeMember("TargetPath", BindingFlags.SetProperty, null, lnk, new object[] { target });
                 lt.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, lnk, new object[] { workDir });
                 lt.InvokeMember("IconLocation", BindingFlags.SetProperty, null, lnk, new object[] { target + ",0" });
-                lt.InvokeMember("Description", BindingFlags.SetProperty, null, lnk, new object[] { "Crosshair overlay for Valorant" });
+                lt.InvokeMember("Description", BindingFlags.SetProperty, null, lnk, new object[] { "Customizable desktop crosshair overlay" });
                 lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, lnk, null);
             }
             finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(shell); }

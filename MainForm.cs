@@ -48,7 +48,6 @@ namespace CrosshairOverlay
         PresetGrid savedGrid;
         ChipBar savedChips;
         TextLabel savedCount;
-        TextField codeField;
 
         // updates
         ButtonX updateBtn;
@@ -57,17 +56,15 @@ namespace CrosshairOverlay
         Timer updateTimer;
         bool updateChecking, updateDownloading, updateNotified;
 
-        string selectedKey, selectedName, selectedCode;
+        string selectedKey, selectedName;
         bool applying;
         ThumbCard[] elemCards;
         Panel[] elemPanels;
         Timer fastTimer, slowTimer;
         readonly List<Action> refreshers = new List<Action>();
-        bool dirty, exiting, balloonShown, hotkeyFail, cleaned, saveErrorShown, hiddenNoticeShown;
+        bool dirty, exiting, balloonShown, hotkeyFail, cleaned, saveErrorShown;
         double hue;
         int slowTicks;
-        uint lastPid = uint.MaxValue;
-        bool lastIsGame;
 
         static int D(int v) { return T.D(v); }
 
@@ -305,7 +302,7 @@ namespace CrosshairOverlay
             {
                 LabelW = D(48),
                 Unit = "×",
-                Bounds = new Rectangle(x, D(52) + w + D(54), w, D(34))
+                Bounds = new Rectangle(x, D(52) + w + D(58), w, D(36))
             };
             zoom.SetRole(Surface.Side);
             zoom.Value = preview.Zoom;
@@ -313,17 +310,12 @@ namespace CrosshairOverlay
             preview.ZoomChanged = () => zoom.Value = preview.Zoom;
             right.Controls.Add(zoom);
 
-            var copyVal = new ButtonX("Copy Valorant code", IconKind.Copy, false) { Bounds = new Rectangle(x, D(52) + w + D(96), w, D(38)) };
-            copyVal.SetRole(Surface.Side);
-            copyVal.Click += delegate { CopyCode(copyVal, "Copy Valorant code"); };
-            right.Controls.Add(copyVal);
-
-            int scY = D(52) + w + D(144);
-            int hideY = D(WinH - 56);
-            shortcuts = new ShortcutCard { Bounds = new Rectangle(x, scY, w, hideY - scY - D(10)) };
+            int scY = D(52) + w + D(104);
+            int hideY = D(WinH - 58);
+            shortcuts = new ShortcutCard { Bounds = new Rectangle(x, scY, w, hideY - scY - D(12)) };
             right.Controls.Add(shortcuts);
 
-            var hide = new ButtonX("Minimize to tray", IconKind.Tray, false) { Bounds = new Rectangle(x, hideY, w, D(40)) };
+            var hide = new ButtonX("Minimize to tray", IconKind.Tray, false) { Bounds = new Rectangle(x, hideY, w, D(42)) };
             hide.SetRole(Surface.Side);
             hide.Click += delegate { HideToTray(); };
             right.Controls.Add(hide);
@@ -388,20 +380,19 @@ namespace CrosshairOverlay
             g.SetBounds(st.X, st.Y, D(ContentW) + D(14), D(WinH) - st.Y - D(14));
             page.Controls.Add(g);
             g.Picked = PickPreset;
-            g.Copied = CopyPresetCode;
             return g;
         }
 
         void BuildLibraryPage(Panel content)
         {
             Panel page;
-            Stacker st = NewPage(content, "Library", "Curated pro presets, Studio Originals & fun crosshairs. Click copy for Valorant code.", out page);
+            Stacker st = NewPage(content, "Library", "Click any card to equip it right away. Tap the heart to save favorites.", out page);
             page.AutoScroll = false;
             pages[PageLibrary] = page;
 
             libChips = st.Add(new ChipBar(LibCategories), D(34), D(10));
             libChips.Changed = i => FilterLibrary(false);
-            libSearch = st.Add(new TextField("Search pro players or styles, e.g. TenZ, Primmie, Shuriken") { LeadingIcon = IconKind.Search }, D(40), D(8));
+            libSearch = st.Add(new TextField("Search presets or styles, e.g. Neon, Shuriken, TenZ") { LeadingIcon = IconKind.Search }, D(40), D(8));
             libSearch.Box.TextChanged += delegate { FilterLibrary(false); };
             libCount = st.Add(new TextLabel(), D(20), D(8));
             libGrid = MakeGrid(page, st);
@@ -446,12 +437,6 @@ namespace CrosshairOverlay
             Stacker st = NewPage(content, "Saved", "Your own designs and favorite crosshairs, all in one place.", out page);
             page.AutoScroll = false;
             pages[PageSaved] = page;
-
-            codeField = st.Place(new TextField("Paste a code: Valorant (0;P;...) or this app (CH1:...)") { LeadingIcon = IconKind.Paste }, 0, D(ContentW - 116), D(40));
-            var import = st.Place(new ButtonX("Import", IconKind.Import, true), D(ContentW - 106), D(106), D(40));
-            import.Click += delegate { ImportCode(import); };
-            codeField.Box.KeyDown += (o, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ImportCode(import); } };
-            st.Gap(D(52));
 
             savedChips = st.Add(new ChipBar(SavedCategories) { HeartIndex = 2 }, D(34), D(10));
             savedChips.Changed = i => FilterSaved(false);
@@ -534,36 +519,10 @@ namespace CrosshairOverlay
             applying = false;
             selectedKey = p.Key;
             selectedName = p.Name;
-            selectedCode = !string.IsNullOrEmpty(p.Code) ? p.Code : ValorantCode.Format(p.S);
             libGrid.SelectedKey = savedGrid.SelectedKey = p.Key;
             libGrid.Invalidate();
             savedGrid.Invalidate();
             preview.Invalidate();
-        }
-
-        void CopyPresetCode(Preset p)
-        {
-            string code = !string.IsNullOrEmpty(p.Code) ? p.Code : ValorantCode.Format(p.S);
-            try { Clipboard.SetText(code); } catch { }
-        }
-
-        // Import a Valorant or app code: use it now and keep it under Saved > My designs.
-        void ImportCode(ButtonX btn)
-        {
-            Settings s;
-            try { s = Settings.FromShareCode(codeField.Box.Text); }
-            catch
-            {
-                Flash(btn, "Invalid code", "Import");
-                return;
-            }
-            Preset p = AddDesign(s, "Imported ");
-            codeField.Box.Text = "";
-            PickPreset(p);
-            savedChips.Index = 0;
-            savedChips.Invalidate();
-            FilterSaved(false);
-            Flash(btn, "Added!", "Import");
         }
 
         static void Flash(ButtonX btn, string text, string normal)
@@ -578,7 +537,7 @@ namespace CrosshairOverlay
         static string ShapeText(Settings s)
         {
             Settings c = s.Clone(), d = new Settings();
-            c.Visible = d.Visible; c.OnlyValorant = d.OnlyValorant; c.Monitor = d.Monitor;
+            c.Visible = d.Visible; c.Monitor = d.Monitor;
             c.OffsetX = d.OffsetX; c.OffsetY = d.OffsetY; c.ToggleKey = d.ToggleKey; c.MenuKey = d.MenuKey;
             c.EvenLock = d.EvenLock; c.LightTheme = d.LightTheme; c.ViewBg = d.ViewBg;
             return c.Serialize(';');
@@ -614,16 +573,6 @@ namespace CrosshairOverlay
             Flash(btn, mine.Count > before ? "Saved!" : "Already saved", "Save");
         }
 
-        void CopyCode(ButtonX btn, string normalLabel)
-        {
-            string code = !string.IsNullOrEmpty(selectedCode) ? selectedCode : ValorantCode.Format(cfg);
-            string okText = normalLabel.Length > 12 ? "Copied Valorant code!" : "Copied!";
-            try { Clipboard.SetText(code); Flash(btn, okText, normalLabel); }
-            catch { Flash(btn, "Copy failed", normalLabel); }
-        }
-
-        void CopyCode(ButtonX btn) { CopyCode(btn, "Copy code"); }
-
         // ---------- data loading / migration ----------
 
         void LoadData()
@@ -655,7 +604,7 @@ namespace CrosshairOverlay
                         string[] f = line.Split('\t');
                         if (f.Length < 3 || f[2].Length == 0) continue;
                         Settings st;
-                        try { st = ValorantCode.Parse(f[2]); } catch { continue; }
+                        try { st = ProfileCode.Parse(f[2]); } catch { continue; }
                         rank++;
                         string[] tags = f[1].Length > 0 ? f[1].Split(',') : new string[] { "pro" };
                         string nm = f[0].Trim();
@@ -786,17 +735,13 @@ namespace CrosshairOverlay
         void BuildEditorPage(Panel content)
         {
             Panel page;
-            Stacker st = NewPage(content, "Editor", "Select a layer to fine-tune every pixel.", out page, ContentW - 266);
+            Stacker st = NewPage(content, "Editor", "Customize every pixel freely and save your own crosshair.", out page, ContentW - 142);
             pages[PageEditor] = page;
 
             var save = new ButtonX("Save", IconKind.Save, true);
-            save.SetBounds(st.X + D(ContentW) - D(128), D(28), D(128), D(38));
+            save.SetBounds(st.X + D(ContentW) - D(132), D(28), D(132), D(38));
             save.Click += delegate { SaveDesign(save); };
-            var copy = new ButtonX("Copy code", IconKind.Copy, false);
-            copy.SetBounds(st.X + D(ContentW) - D(128) - D(10) - D(118), D(28), D(118), D(38));
-            copy.Click += delegate { CopyCode(copy); };
             page.Controls.Add(save);
-            page.Controls.Add(copy);
 
             string[] names = { "Inner", "Outer", "Dot", "Circle", "Outline", "Color" };
             int n = names.Length, gap = D(10), cols = 3;
@@ -1005,12 +950,12 @@ namespace CrosshairOverlay
                 c.Gap(D(42));
             }, D(12));
 
-            Section(st, "HOW TO USE WITH VALORANT");
+            Section(st, "HOW TO USE");
             st.Add(new StepGuideCard(new[]
             {
-                "In Valorant, open Settings → Video → Display Mode and select Windowed Fullscreen.",
-                "Turn off the in-game crosshair, or lower its opacity to 0.",
-                "Pick any pro preset in Library, or craft your own pixel-exact crosshair in Editor.",
+                "Use Borderless or Windowed Fullscreen display mode so the external overlay stays visible on top.",
+                "Pick any preset in Library, or freely design your own pixel-exact crosshair in Editor.",
+                "Use your hotkeys anytime to toggle the crosshair or open this window without leaving your screen.",
                 "Close this window anytime — the overlay keeps running quietly in the system tray."
             }), D(194), D(12));
 
@@ -1152,7 +1097,6 @@ namespace CrosshairOverlay
             {
                 selectedKey = null;
                 selectedName = "Custom";
-                selectedCode = null;
                 libGrid.SelectedKey = savedGrid.SelectedKey = null;
                 libGrid.Invalidate();
                 savedGrid.Invalidate();
@@ -1209,11 +1153,6 @@ namespace CrosshairOverlay
         {
             slowTicks++;
             UpdateOverlay(false);
-            if (!cfg.Visible && !hiddenNoticeShown && slowTicks % 4 == 0 && IsGameForeground() && tray != null)
-            {
-                hiddenNoticeShown = true;
-                tray.ShowBalloonTip(4000, AppInfo.Name, "The crosshair is hidden. Press " + KeyName(cfg.ToggleKey) + " to show it.", ToolTipIcon.Info);
-            }
             if (overlay.Visible && slowTicks % 4 == 0) overlay.BringToTop();
             if (dirty && slowTicks % 8 == 0) SaveCurrent();
         }
@@ -1227,36 +1166,6 @@ namespace CrosshairOverlay
             if (h < 60) { r = 1; g = x; } else if (h < 120) { r = x; g = 1; } else if (h < 180) { g = 1; b = x; }
             else if (h < 240) { g = x; b = 1; } else if (h < 300) { r = x; b = 1; } else { r = 1; b = x; }
             return ((int)(r * 255) << 16) | ((int)(g * 255) << 8) | (int)(b * 255);
-        }
-
-        bool IsGameForeground()
-        {
-            IntPtr h = Native.GetForegroundWindow();
-            uint pid;
-            Native.GetWindowThreadProcessId(h, out pid);
-            var cls = new StringBuilder(64);
-            var title = new StringBuilder(128);
-            Native.GetClassName(h, cls, cls.Capacity);
-            Native.GetWindowText(h, title, title.Capacity);
-            if (cls.ToString() == "UnrealWindow" && title.ToString().IndexOf("VALORANT", StringComparison.OrdinalIgnoreCase) >= 0)
-                return true;
-
-            if (pid == lastPid) return lastIsGame;
-            lastPid = pid;
-            lastIsGame = false;
-            try
-            {
-                foreach (Process p in Process.GetProcessesByName("VALORANT-Win64-Shipping"))
-                {
-                    if (p.Id == pid) lastIsGame = true;
-                    p.Dispose();
-                }
-                if (!lastIsGame)
-                    using (Process p = Process.GetProcessById((int)pid))
-                        lastIsGame = p.ProcessName.StartsWith("VALORANT", StringComparison.OrdinalIgnoreCase);
-            }
-            catch { }
-            return lastIsGame;
         }
 
         void UpdateOverlay(bool force)
@@ -1398,7 +1307,6 @@ namespace CrosshairOverlay
             Settings s = new Settings();
             try { if (File.Exists(CurrentFile)) s = Settings.Parse(File.ReadAllText(CurrentFile, Encoding.UTF8)); }
             catch { }
-            s.OnlyValorant = false; // option removed in 1.2.1; older settings may still have it on
             return s;
         }
 
@@ -1411,7 +1319,6 @@ namespace CrosshairOverlay
         void ApplyProfile(Settings p)
         {
             p.Visible = cfg.Visible;
-            p.OnlyValorant = cfg.OnlyValorant;
             p.Monitor = cfg.Monitor;
             p.OffsetX = cfg.OffsetX;
             p.OffsetY = cfg.OffsetY;

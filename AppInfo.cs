@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Crosshair Overlay")]
 [assembly: AssemblyProduct("Crosshair Overlay")]
-[assembly: AssemblyDescription("Crosshair overlay for Valorant")]
+[assembly: AssemblyDescription("Customizable desktop crosshair overlay for Windows")]
 [assembly: AssemblyCompany("Crosshair Overlay")]
 [assembly: AssemblyCopyright("Crosshair Overlay")]
 [assembly: AssemblyVersion("1.0.0.0")]

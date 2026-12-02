@@ -19,7 +19,6 @@ namespace CrosshairOverlay
     {
         // general
         public bool Visible = true;
-        public bool OnlyValorant = false; // no longer used (kept so older settings files still load)
         public int Monitor = 0;
         public int OffsetX = 0;
         public int OffsetY = 0;
@@ -102,32 +101,12 @@ namespace CrosshairOverlay
             }
             return s;
         }
-
-        public string ToShareCode()
-        {
-            return "CH1:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(Serialize(';')));
-        }
-
-        public static Settings FromShareCode(string code)
-        {
-            code = code.Trim();
-            if (ValorantCode.Looks(code)) return ValorantCode.Parse(code);
-            if (code.StartsWith("CH1:")) code = code.Substring(4);
-            return Parse(Encoding.UTF8.GetString(Convert.FromBase64String(code)));
-        }
     }
 
-    // Converts a Valorant crosshair profile code (e.g. "0;P;c;5;h;0;0l;4;0o;2;0a;1;0f;0;1b;0")
-    // into Settings. Only the primary crosshair section ("P") is used.
-    public static class ValorantCode
+    // Parses compact crosshair profile strings used in presets.tsv into Settings.
+    public static class ProfileCode
     {
         static readonly int[] Colors = { 0xFFFFFF, 0x00FF00, 0x7FFF00, 0xDFFF00, 0xFFFF00, 0x00FFFF, 0xFF00FF, 0xFF0000 };
-
-        public static bool Looks(string code)
-        {
-            code = code.Trim();
-            return code.StartsWith("0;") && code.Contains(";P");
-        }
 
         public static Settings Parse(string code)
         {
@@ -160,16 +139,14 @@ namespace CrosshairOverlay
             s.DotSize = Math.Max(1, Px(kv, "z", 2));
             s.DotOpacity = Pct(kv, "a", 1);
 
-            // Lines with "firing error" on (the default) are drawn 4 px further out,
-            // unless "override firing error with crosshair offset" (m) is on.
-            bool overrideFe = Num(kv, "m", 0) != 0;
+            bool overrideOff = Num(kv, "m", 0) != 0;
 
             s.Inner = Num(kv, "0b", 1) != 0;
             s.InnerThickness = Px(kv, "0t", 2);
             s.InnerLength = Px(kv, "0l", 6);
             s.InnerSplit = Num(kv, "0g", 0) != 0;
             s.InnerLengthV = s.InnerSplit ? Px(kv, "0v", 6) : s.InnerLength;
-            s.InnerGap = Px(kv, "0o", 3) + (Num(kv, "0f", 1) != 0 && !overrideFe ? 4 : 0);
+            s.InnerGap = Px(kv, "0o", 3) + (Num(kv, "0f", 1) != 0 && !overrideOff ? 4 : 0);
             s.InnerOpacity = Pct(kv, "0a", 0.8);
             if (s.InnerThickness <= 0 || (s.InnerLength <= 0 && (!s.InnerSplit || s.InnerLengthV <= 0))) s.Inner = false;
 
@@ -178,64 +155,10 @@ namespace CrosshairOverlay
             s.OuterLength = Px(kv, "1l", 2);
             s.OuterSplit = Num(kv, "1g", 0) != 0;
             s.OuterLengthV = s.OuterSplit ? Px(kv, "1v", 2) : s.OuterLength;
-            s.OuterGap = Px(kv, "1o", 10) + (Num(kv, "1f", 1) != 0 && !overrideFe ? 4 : 0);
+            s.OuterGap = Px(kv, "1o", 10) + (Num(kv, "1f", 1) != 0 && !overrideOff ? 4 : 0);
             s.OuterOpacity = Pct(kv, "1a", 0.35);
             if (s.OuterThickness <= 0 || (s.OuterLength <= 0 && (!s.OuterSplit || s.OuterLengthV <= 0))) s.Outer = false;
             return s;
-        }
-
-        // Exports Settings into a valid Valorant crosshair profile code ("0;P;...") ready to import in-game.
-        public static string Format(Settings s)
-        {
-            var sb = new StringBuilder("0;P");
-            int ci = Array.IndexOf(Colors, s.MainColor);
-            if (ci > 0) sb.Append(";c;").Append(ci);
-            else if (ci < 0) sb.Append(";c;8;u;").Append(s.MainColor.ToString("X6")).Append("FF;b;1");
-
-            if (!s.Outline) sb.Append(";h;0");
-            else
-            {
-                if (s.OutlineThickness != 1) sb.Append(";t;").Append(Clamp(s.OutlineThickness, 1, 6));
-                if (s.OutlineOpacity != 50) sb.Append(";o;").Append(FmtPct(s.OutlineOpacity));
-            }
-
-            if (s.Dot)
-            {
-                sb.Append(";d;1");
-                if (s.DotSize != 2) sb.Append(";z;").Append(Clamp(s.DotSize, 1, 6));
-                if (s.DotOpacity != 100) sb.Append(";a;").Append(FmtPct(s.DotOpacity));
-            }
-
-            if (!s.Inner) sb.Append(";0b;0");
-            else
-            {
-                if (s.InnerThickness != 2) sb.Append(";0t;").Append(Clamp(s.InnerThickness, 0, 10));
-                if (s.InnerLength != 6) sb.Append(";0l;").Append(Clamp(s.InnerLength, 0, 20));
-                if (s.InnerSplit) sb.Append(";0v;").Append(Clamp(s.InnerLengthV, 0, 20)).Append(";0g;1");
-                if (s.InnerGap != 3) sb.Append(";0o;").Append(Clamp(s.InnerGap, 0, 20));
-                if (s.InnerOpacity != 80) sb.Append(";0a;").Append(FmtPct(s.InnerOpacity));
-                sb.Append(";0f;0");
-            }
-
-            if (!s.Outer) sb.Append(";1b;0");
-            else
-            {
-                if (s.OuterThickness != 2) sb.Append(";1t;").Append(Clamp(s.OuterThickness, 0, 10));
-                if (s.OuterLength != 2) sb.Append(";1l;").Append(Clamp(s.OuterLength, 0, 10));
-                if (s.OuterSplit) sb.Append(";1v;").Append(Clamp(s.OuterLengthV, 0, 10)).Append(";1g;1");
-                if (s.OuterGap != 10) sb.Append(";1o;").Append(Clamp(s.OuterGap, 0, 40));
-                if (s.OuterOpacity != 35) sb.Append(";1a;").Append(FmtPct(s.OuterOpacity));
-                sb.Append(";1m;0;1f;0");
-            }
-
-            return sb.ToString();
-        }
-
-        static int Clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
-        static string FmtPct(int pct)
-        {
-            double v = Math.Max(0, Math.Min(100, pct)) / 100.0;
-            return v.ToString("0.###", CultureInfo.InvariantCulture);
         }
 
         static double Num(Dictionary<string, string> kv, string k, double def)
@@ -249,11 +172,10 @@ namespace CrosshairOverlay
         static int Pct(Dictionary<string, string> kv, string k, double def) { return Math.Max(0, Math.Min(100, (int)Math.Round(Num(kv, k, def) * 100))); }
     }
 
-    // Pixel rules follow the Valorant crosshair model:
+    // Pixel-exact crosshair renderer:
     //  - pixel 0 is the centre pixel (placed on screen pixel Width/2, Height/2), so even sizes are centred
-    //    on the exact screen centre and odd sizes sit on pixel -1 (one pixel left/up), like the game preview;
-    //  - each part is filled, then its outline is drawn around it, in the order inner lines, dot, outer lines,
-    //    so a later outline may cover an earlier part exactly like the reference.
+    //    on the exact screen centre and odd sizes sit on pixel -1 (one pixel left/up);
+    //  - each part is filled, then its outline is drawn around it, in the order inner lines, dot, outer lines.
     public static class Renderer
     {
         public static int Extent(Settings s)
@@ -423,10 +345,6 @@ namespace CrosshairOverlay
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
         [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
-        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint RegisterWindowMessage(string name);
         [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wp, IntPtr lp);

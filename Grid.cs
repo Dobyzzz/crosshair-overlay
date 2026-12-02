@@ -132,7 +132,7 @@ namespace CrosshairOverlay
         public List<Preset> Items = new List<Preset>();
         public Func<Preset, bool> IsFav;
         public Func<Preset, bool> IsOwned;
-        public Action<Preset> FavToggled, Picked, Copied;
+        public Action<Preset> FavToggled, Picked;
         public string SelectedKey;
         public bool ShowRank;
         public string EmptyText = "";
@@ -140,23 +140,10 @@ namespace CrosshairOverlay
         public int Bg = 2; // backdrop behind crosshairs: 0 dark, 1 light, 2 wall
 
         readonly Dictionary<Preset, Bitmap> cache = new Dictionary<Preset, Bitmap>();
-        readonly Timer copiedTimer = new Timer { Interval = 1400 };
-        string copiedKey;
         int scroll, hoverIdx = -1;
         bool dragBar;
         int dragOffset;
         const int Cols = 3;
-
-        public PresetGrid()
-        {
-            copiedTimer.Tick += delegate { copiedTimer.Stop(); copiedKey = null; Invalidate(); };
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) copiedTimer.Dispose();
-            base.Dispose(disposing);
-        }
 
         int Gap { get { return T.D(12); } }
         int BarW { get { return T.D(12); } }
@@ -183,16 +170,10 @@ namespace CrosshairOverlay
             return new Rectangle((i % Cols) * (CardW + Gap), (i / Cols) * (CardH + Gap) - scroll, CardW, CardH);
         }
 
-        Rectangle CopyRect(Rectangle card)
-        {
-            int s = T.D(26), pd = T.D(7);
-            return new Rectangle(card.Right - pd - s - T.D(5), card.Y + pd + T.D(5), s, s);
-        }
-
         Rectangle ActionRect(Rectangle card)
         {
-            Rectangle cr = CopyRect(card);
-            return new Rectangle(cr.Left - cr.Width - T.D(5), cr.Y, cr.Width, cr.Height);
+            int s = T.D(28), pd = T.D(7);
+            return new Rectangle(card.Right - pd - s - T.D(5), card.Y + pd + T.D(5), s, s);
         }
 
         int HitIndex(Point p)
@@ -267,15 +248,7 @@ namespace CrosshairOverlay
             int i = HitIndex(M);
             if (i < 0) return;
             Preset p = Items[i];
-            Rectangle cr = CardRect(i);
-            if (CopyRect(cr).Contains(M))
-            {
-                if (Copied != null) Copied(p);
-                copiedKey = p.Key;
-                copiedTimer.Stop();
-                copiedTimer.Start();
-            }
-            else if (ActionRect(cr).Contains(M)) { if (FavToggled != null) FavToggled(p); }
+            if (ActionRect(CardRect(i)).Contains(M)) { if (FavToggled != null) FavToggled(p); }
             else if (Picked != null) Picked(p);
             Invalidate();
         }
@@ -366,25 +339,6 @@ namespace CrosshairOverlay
                 T.Txt(g, p.Badge, T.Micro, rr, fg, T.C);
             }
 
-            // Top-right Copy Valorant code button (always subtly visible, lights up on hover / turns green when copied)
-            Rectangle cpr = CopyRect(r);
-            bool justCopied = copiedKey != null && copiedKey == p.Key;
-            bool ch = hov && cpr.Contains(M);
-            Color cpBg = justCopied ? T.Success : (ch ? T.Accent : Color.FromArgb(hov ? 195 : 140, 15, 23, 42));
-            using (var bg = new SolidBrush(cpBg)) g.FillEllipse(bg, cpr);
-            int cis = T.D(13);
-            Icons.Draw(g, justCopied ? IconKind.Check : IconKind.Copy,
-                new RectangleF(cpr.X + (cpr.Width - cis) / 2f, cpr.Y + (cpr.Height - cis) / 2f, cis, cis),
-                justCopied ? Color.White : (ch ? T.AccentText : Color.White));
-
-            if (justCopied)
-            {
-                int tw = T.D(74), th = T.D(20);
-                var tr = new Rectangle(thumb.X + (thumb.Width - tw) / 2, thumb.Bottom - th - T.D(6), tw, th);
-                T.Fill(g, tr, th / 2f, T.Success);
-                T.Txt(g, "Copied!", T.Micro, tr, Color.White, T.C);
-            }
-
             Rectangle ar = ActionRect(r);
             if (owned)
             {
@@ -392,7 +346,7 @@ namespace CrosshairOverlay
                 {
                     bool hh = ar.Contains(M);
                     using (var bg = new SolidBrush(hh ? T.Danger : Color.FromArgb(180, 15, 23, 42))) g.FillEllipse(bg, ar);
-                    int ts = T.D(13);
+                    int ts = T.D(14);
                     Icons.Draw(g, IconKind.Trash, new RectangleF(ar.X + (ar.Width - ts) / 2f, ar.Y + (ar.Height - ts) / 2f, ts, ts), Color.White);
                 }
             }

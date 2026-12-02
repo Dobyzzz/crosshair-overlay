@@ -671,7 +671,7 @@ namespace CrosshairOverlay
             y += T.D(7);
 
             Icons.Draw(g, IconKind.Monitor, new RectangleF(pad + T.D(1), y + T.D(1), T.D(17), T.D(17)));
-            T.Txt(g, "Valorant: Windowed Fullscreen", T.Small, new Rectangle(pad + T.D(24), y, Width - 2 * pad - T.D(24), T.D(19)), T.Dim, T.L);
+            T.Txt(g, "Tip: Borderless / Windowed Fullscreen", T.Small, new Rectangle(pad + T.D(24), y, Width - 2 * pad - T.D(24), T.D(19)), T.Dim, T.L);
         }
     }
 
