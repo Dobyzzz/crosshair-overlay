@@ -4,19 +4,20 @@
 
 # Crosshair Overlay
 
-A free crosshair overlay for **Valorant** on Windows. Pick from 745 popular pro and community crosshairs, or design your own, and it is drawn on top of the game.
+A free crosshair overlay for **Valorant** and FPS games on Windows. Pick from our curated library of iconic pro crosshairs, Studio Originals, Aim Styles and Fun & Meme designs — or craft your own and copy valid Valorant crosshair codes (`0;P;...`) in one click.
 
 **[⬇ Download the latest version](https://github.com/Jinglebell050/crosshair-overlay/releases/latest)** (file: `CrosshairOverlay-Setup.exe`)
 
 ## Features
 
-- **Library**: 745 crosshairs (Pro, Competitive, Streamer, Fun), sorted by popularity, with search
+- **Curated Library**: 98 hand-picked crosshairs across **Featured**, **Pro Roster** (56 iconic VCT & Thai pros), **Originals** (16 exclusive designs), **Aim Styles** (12 playstyles), and **Fun & Meme** (14 creative crosshairs)
+- **One-Click Valorant Code Copy**: copy valid `0;P;...` Valorant codes from any card, the Live Preview panel, or the Editor
 - **Editor**: inner lines, outer lines, center dot, circle, outline, colors, rainbow mode, rotation
-- **Saved**: keep your own designs and the crosshairs you like; import Valorant crosshair codes (`0;P;...`)
-- **Pixel-exact**: the crosshair is placed on the exact center of the screen, drawn with the same pixel rules as the Valorant crosshair preview
-- **Hotkeys**: F8 show / hide crosshair, F9 open / hide the window (changeable)
-- Light (white + orange) and dark themes, switchable in Settings
-- Starts with Windows (optional), runs quietly in the tray, updates itself from this page
+- **Saved**: keep your own designs and favorites; import Valorant (`0;P;...`) or app codes
+- **Pixel-exact**: placed on the exact center of the screen with Valorant-accurate pixel rules
+- **Click-to-Bind Hotkeys**: press any key directly in Settings to rebind show/hide crosshair (`F8`) and window (`F9`)
+- Studio Light (white + orange) and Studio Dark (carbon + teal) themes with custom colorful vector icons
+- Starts with Windows (optional), runs quietly in the tray, updates itself from GitHub Releases
 
 ## Install
 
@@ -47,6 +48,7 @@ The value must match the one on the release page. You can also upload the file t
 
 | Version | SHA-256 of `CrosshairOverlay-Setup.exe` |
 |---|---|
+| 1.2.2 | `067a40603131b8ce36e7a7ae691f2e8ba5f139018a891e0e2b29188177e13481` |
 | 1.2.1 | `9200e77c91196195522a1897af49bd3e9906db02a56ed8a658002eb14fe69b44` |
 | 1.2.0 | `6ef3ae51567ca577fd39c3581c16dbb0c18f911d2af9e3f8e1385b462599664a` |
 | 1.1.0 | `e5d9655e829a8972821c50a4199ad048a3c0b2e1f0c3d470a71f91eddf69567e` |
@@ -70,7 +72,7 @@ This creates `CrosshairOverlay.exe` (the app) and `dist\CrosshairOverlay-Setup.e
 | `Controls.cs`, `Grid.cs` | The custom dark UI controls and the crosshair card grid |
 | `Updater.cs` | Checks this repository's latest release for a newer version |
 | `Setup.cs` | Installer and uninstaller |
-| `Logo.cs`, `IconBuilder.cs` | Draws the logo and builds the `.ico` file |
+| `Logo.cs`, `Icons.cs`, `IconBuilder.cs` | Draws the logo and colorful vector UI icons, and builds the `.ico` file |
 | `AppInfo.cs` | App name, version, update source, start-with-Windows setting |
 | `presets.tsv` | The crosshair library (name, tags, Valorant code) |
 | `build.ps1`, `release.ps1` | Build the app and installer / publish a release |

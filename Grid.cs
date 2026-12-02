@@ -10,9 +10,9 @@ namespace CrosshairOverlay
 {
     class Preset
     {
-        public string Name, Desc, Key, Code, LegacyKey;
+        public string Name, Desc, Key, Code, LegacyKey, Badge;
         public string[] Tags = new string[0];
-        public int Rank, ShownRank;
+        public int Rank, ShownRank, BadgeRgb;
         public Settings S;
         public Preset(string name, string desc, Settings s) { Name = name; Desc = desc; S = s; Key = "app:" + name; }
         public bool HasTag(string t) { return Array.IndexOf(Tags, t) >= 0; }
@@ -55,12 +55,12 @@ namespace CrosshairOverlay
         List<Rectangle> ChipRects(Graphics g)
         {
             var list = new List<Rectangle>();
-            int x = 0, pad = T.D(9), gap = T.D(5);
+            int x = 0, pad = T.D(12), gap = T.D(6);
             for (int i = 0; i < Items.Length; i++)
             {
-                int w = TextRenderer.MeasureText(g, Items[i], T.Bold, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 2 * pad;
-                if (i == HeartIndex) w += T.D(18);
-                list.Add(new Rectangle(x, 0, w, Height - 1));
+                int w = TextRenderer.MeasureText(g, Items[i], T.SmallSemi, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 2 * pad;
+                if (i == HeartIndex) w += T.D(17);
+                list.Add(new Rectangle(x, T.D(1), w, Height - T.D(4)));
                 x += w + gap;
             }
             return list;
@@ -73,7 +73,14 @@ namespace CrosshairOverlay
             {
                 List<Rectangle> l = ChipRects(g);
                 for (int i = 0; i < l.Count; i++)
-                    if (l[i].Contains(M)) { Index = i; Invalidate(); if (Changed != null) Changed(i); return; }
+                    if (l[i].Contains(M))
+                    {
+                        if (Index == i) return;
+                        Index = i;
+                        Invalidate();
+                        if (Changed != null) Changed(i);
+                        return;
+                    }
             }
         }
 
@@ -84,27 +91,38 @@ namespace CrosshairOverlay
             for (int i = 0; i < l.Count; i++)
             {
                 Rectangle r = l[i];
+                var rf = new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1);
                 bool sel = i == Index, h = Hover && r.Contains(M);
-                T.Fill(g, r, r.Height / 2f, sel ? T.Accent : (h ? T.CardHi : T.Card));
-                if (!sel) T.Stroke(g, r, r.Height / 2f, T.Border, 1);
+                if (sel)
+                {
+                    T.DrawShadow(g, rf, r.Height / 2f);
+                    T.Fill(g, rf, r.Height / 2f, T.Accent);
+                }
+                else
+                {
+                    T.Fill(g, rf, r.Height / 2f, h ? T.CardHi : T.Card);
+                    T.Stroke(g, rf, r.Height / 2f, h ? T.HoverBorder : T.Border, 1);
+                }
                 Color fg = sel ? T.AccentText : (h ? T.Text : T.Dim);
-                int tx = r.X + T.D(9);
+                int tx = r.X + T.D(12);
                 if (i == HeartIndex)
                 {
-                    Heart.Draw(g, new RectangleF(tx, r.Y + r.Height / 2f - T.D(6), T.D(13), T.D(12)), true, fg);
-                    tx += T.D(18);
+                    Heart.Draw(g, new RectangleF(tx, r.Y + r.Height / 2f - T.D(6), T.D(12), T.D(11)), true, fg);
+                    tx += T.D(17);
                 }
-                T.Txt(g, Items[i], T.Bold, new Rectangle(tx, r.Y, r.Right - tx, r.Height), fg, T.L);
+                T.Txt(g, Items[i], T.SmallSemi, new Rectangle(tx, r.Y, r.Right - tx, r.Height), fg, T.L);
             }
         }
     }
 
     class TextLabel : DControl
     {
+        public bool IsAccent;
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = Prep(e);
-            T.Txt(g, Text, T.Small, new Rectangle(0, 0, Width, Height), ForeColor == T.Text ? T.Dim : ForeColor, T.L);
+            Color c = IsAccent ? T.Accent : (ForeColor == T.Text ? T.Dim : ForeColor);
+            T.Txt(g, Text, T.Small, new Rectangle(0, 0, Width, Height), c, T.L);
         }
     }
 
@@ -113,25 +131,40 @@ namespace CrosshairOverlay
     {
         public List<Preset> Items = new List<Preset>();
         public Func<Preset, bool> IsFav;
-        public Action<Preset> FavToggled, Picked;
+        public Func<Preset, bool> IsOwned;
+        public Action<Preset> FavToggled, Picked, Copied;
         public string SelectedKey;
         public bool ShowRank;
         public string EmptyText = "";
+        public IconKind EmptyIcon = IconKind.Search;
         public int Bg = 2; // backdrop behind crosshairs: 0 dark, 1 light, 2 wall
 
         readonly Dictionary<Preset, Bitmap> cache = new Dictionary<Preset, Bitmap>();
+        readonly Timer copiedTimer = new Timer { Interval = 1400 };
+        string copiedKey;
         int scroll, hoverIdx = -1;
         bool dragBar;
         int dragOffset;
         const int Cols = 3;
 
+        public PresetGrid()
+        {
+            copiedTimer.Tick += delegate { copiedTimer.Stop(); copiedKey = null; Invalidate(); };
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) copiedTimer.Dispose();
+            base.Dispose(disposing);
+        }
+
         int Gap { get { return T.D(12); } }
         int BarW { get { return T.D(12); } }
         int CardW { get { return (Width - BarW - Gap * (Cols - 1)) / Cols; } }
-        int CardH { get { return T.D(152); } }
-        int ThumbH { get { return T.D(98); } }
+        int CardH { get { return T.D(158); } }
+        int ThumbH { get { return T.D(100); } }
         int Rows { get { return (Items.Count + Cols - 1) / Cols; } }
-        int ContentH { get { return Math.Max(0, Rows * (CardH + Gap) - Gap); } }
+        int ContentH { get { return Math.Max(0, Rows * (CardH + Gap) - Gap + T.D(4)); } }
         int MaxScroll { get { return Math.Max(0, ContentH - Height); } }
 
         public void SetItems(List<Preset> items, bool keepScroll)
@@ -150,10 +183,16 @@ namespace CrosshairOverlay
             return new Rectangle((i % Cols) * (CardW + Gap), (i / Cols) * (CardH + Gap) - scroll, CardW, CardH);
         }
 
-        Rectangle HeartRect(Rectangle card)
+        Rectangle CopyRect(Rectangle card)
         {
-            int s = T.D(30);
-            return new Rectangle(card.Right - s - T.D(10), card.Y + T.D(10), s, s);
+            int s = T.D(26), pd = T.D(7);
+            return new Rectangle(card.Right - pd - s - T.D(5), card.Y + pd + T.D(5), s, s);
+        }
+
+        Rectangle ActionRect(Rectangle card)
+        {
+            Rectangle cr = CopyRect(card);
+            return new Rectangle(cr.Left - cr.Width - T.D(5), cr.Y, cr.Width, cr.Height);
         }
 
         int HitIndex(Point p)
@@ -171,9 +210,9 @@ namespace CrosshairOverlay
             get
             {
                 if (MaxScroll <= 0) return Rectangle.Empty;
-                int h = Math.Max(T.D(40), (int)((long)Height * Height / Math.Max(1, ContentH)));
+                int h = Math.Max(T.D(42), (int)((long)Height * Height / Math.Max(1, ContentH)));
                 int y = (int)((long)(Height - h) * scroll / MaxScroll);
-                return new Rectangle(Width - BarW + T.D(3), y, BarW - T.D(6), h);
+                return new Rectangle(Width - BarW + T.D(4), y, BarW - T.D(6), h);
             }
         }
 
@@ -228,7 +267,15 @@ namespace CrosshairOverlay
             int i = HitIndex(M);
             if (i < 0) return;
             Preset p = Items[i];
-            if (HeartRect(CardRect(i)).Contains(M)) { if (FavToggled != null) FavToggled(p); }
+            Rectangle cr = CardRect(i);
+            if (CopyRect(cr).Contains(M))
+            {
+                if (Copied != null) Copied(p);
+                copiedKey = p.Key;
+                copiedTimer.Stop();
+                copiedTimer.Start();
+            }
+            else if (ActionRect(cr).Contains(M)) { if (FavToggled != null) FavToggled(p); }
             else if (Picked != null) Picked(p);
             Invalidate();
         }
@@ -254,7 +301,13 @@ namespace CrosshairOverlay
             Graphics g = Prep(e);
             if (Items.Count == 0)
             {
-                TextRenderer.DrawText(g, EmptyText, T.Body, new Rectangle(T.D(20), T.D(30), Width - T.D(40), T.D(80)), T.Dim,
+                var box = new RectangleF(T.D(40), T.D(36), Width - BarW - T.D(80), T.D(124));
+                T.Fill(g, box, T.D(14), T.Card);
+                T.Stroke(g, box, T.D(14), T.Border, 1);
+                int es = T.D(28);
+                Icons.Draw(g, EmptyIcon, new RectangleF(box.X + (box.Width - es) / 2f, box.Y + T.D(20), es, es));
+                TextRenderer.DrawText(g, EmptyText, T.Body,
+                    new Rectangle((int)box.X + T.D(20), (int)box.Y + T.D(56), (int)box.Width - T.D(40), T.D(54)), T.Dim,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
                 return;
             }
@@ -265,8 +318,8 @@ namespace CrosshairOverlay
             Rectangle bt = BarThumb;
             if (!bt.IsEmpty)
             {
-                T.Fill(g, new RectangleF(bt.X, 0, bt.Width, Height), bt.Width / 2f, T.Card);
-                T.Fill(g, bt, bt.Width / 2f, dragBar || (Hover && M.X >= Width - BarW) ? T.Dim : T.Border);
+                T.Fill(g, new RectangleF(bt.X, 0, bt.Width, Height), bt.Width / 2f, Color.FromArgb(T.Light ? 25 : 40, T.Dim));
+                T.Fill(g, bt, bt.Width / 2f, dragBar || (Hover && M.X >= Width - BarW) ? T.Dim : T.Muted);
             }
         }
 
@@ -276,11 +329,15 @@ namespace CrosshairOverlay
             Rectangle r = CardRect(i);
             bool hov = i == hoverIdx;
             bool sel = p.Key == SelectedKey;
-            var rf = new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1);
-            T.Fill(g, rf, T.D(10), hov ? T.CardHi : T.Card);
-            int pd = T.D(6);
+            bool owned = IsOwned != null && IsOwned(p);
+            var rf = new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - T.D(3) - 1);
+
+            T.DrawShadow(g, rf, T.D(12));
+            T.Fill(g, rf, T.D(12), sel ? T.AccentSoft : (hov ? T.CardHi : T.Card));
+
+            int pd = T.D(7);
             var thumb = new Rectangle(r.X + pd, r.Y + pd, r.Width - 2 * pd, ThumbH);
-            T.PaintBackdrop(g, thumb, Bg, T.D(7));
+            T.PaintBackdrop(g, thumb, Bg, T.D(8));
 
             Bitmap b = Thumb(p);
             int zoom = Math.Max(1, Math.Min(5, (int)(Math.Min(thumb.Width, thumb.Height) * 0.85 / b.Width)));
@@ -293,32 +350,77 @@ namespace CrosshairOverlay
             g.ResetClip();
             g.PixelOffsetMode = PixelOffsetMode.Default;
 
-            if (ShowRank && p.ShownRank > 0)
+            if (owned)
             {
-                string rk = "#" + p.ShownRank;
-                int w = TextRenderer.MeasureText(g, rk, T.Small, Size.Empty, TextFormatFlags.NoPadding).Width + T.D(12);
-                var rr = new Rectangle(thumb.X + T.D(6), thumb.Y + T.D(6), w, T.D(20));
-                bool top = p.ShownRank <= 10;
-                T.Fill(g, rr, T.D(10), top ? Color.FromArgb(235, 245, 158, 11) : Color.FromArgb(170, 0, 0, 0));
-                T.Txt(g, rk, T.Small, rr, top ? Color.Black : Color.White, T.C);
+                var rr = new Rectangle(thumb.X + T.D(6), thumb.Y + T.D(6), T.D(44), T.D(19));
+                T.Fill(g, rr, T.D(9), Color.FromArgb(175, 15, 23, 42));
+                T.Txt(g, "MINE", T.Micro, rr, Color.White, T.C);
+            }
+            else if (ShowRank && !string.IsNullOrEmpty(p.Badge))
+            {
+                int w = TextRenderer.MeasureText(g, p.Badge, T.Micro, Size.Empty, TextFormatFlags.NoPadding).Width + T.D(12);
+                var rr = new Rectangle(thumb.X + T.D(6), thumb.Y + T.D(6), w, T.D(19));
+                Color bg = p.BadgeRgb != 0 ? Color.FromArgb(228, T.Rgb(p.BadgeRgb)) : Color.FromArgb(175, 15, 23, 42);
+                Color fg = (p.BadgeRgb != 0 && T.IsLightColor(p.BadgeRgb)) ? Color.FromArgb(255, 28, 25, 23) : Color.White;
+                T.Fill(g, rr, T.D(9), bg);
+                T.Txt(g, p.Badge, T.Micro, rr, fg, T.C);
             }
 
-            bool fav = IsFav != null && IsFav(p);
-            Rectangle hr = HeartRect(r);
-            if (fav || hov)
+            // Top-right Copy Valorant code button (always subtly visible, lights up on hover / turns green when copied)
+            Rectangle cpr = CopyRect(r);
+            bool justCopied = copiedKey != null && copiedKey == p.Key;
+            bool ch = hov && cpr.Contains(M);
+            Color cpBg = justCopied ? T.Success : (ch ? T.Accent : Color.FromArgb(hov ? 195 : 140, 15, 23, 42));
+            using (var bg = new SolidBrush(cpBg)) g.FillEllipse(bg, cpr);
+            int cis = T.D(13);
+            Icons.Draw(g, justCopied ? IconKind.Check : IconKind.Copy,
+                new RectangleF(cpr.X + (cpr.Width - cis) / 2f, cpr.Y + (cpr.Height - cis) / 2f, cis, cis),
+                justCopied ? Color.White : (ch ? T.AccentText : Color.White));
+
+            if (justCopied)
             {
-                bool hh = hov && hr.Contains(M);
-                using (var bg = new SolidBrush(Color.FromArgb(hh ? 220 : 160, 0, 0, 0))) g.FillEllipse(bg, hr);
-                var hi = new RectangleF(hr.X + hr.Width * 0.24f, hr.Y + hr.Height * 0.27f, hr.Width * 0.52f, hr.Height * 0.48f);
-                Heart.Draw(g, hi, fav, hh ? Heart.Pink : Color.White);
+                int tw = T.D(74), th = T.D(20);
+                var tr = new Rectangle(thumb.X + (thumb.Width - tw) / 2, thumb.Bottom - th - T.D(6), tw, th);
+                T.Fill(g, tr, th / 2f, T.Success);
+                T.Txt(g, "Copied!", T.Micro, tr, Color.White, T.C);
             }
 
-            int ty = thumb.Bottom + T.D(6);
-            T.Txt(g, p.Name, T.Bold, new Rectangle(r.X + T.D(10), ty, r.Width - T.D(16), T.D(20)), T.Text, T.L | TextFormatFlags.EndEllipsis);
-            T.Txt(g, p.Desc, T.Small, new Rectangle(r.X + T.D(10), ty + T.D(21), r.Width - T.D(16), T.D(18)), T.Dim, T.L | TextFormatFlags.EndEllipsis);
+            Rectangle ar = ActionRect(r);
+            if (owned)
+            {
+                if (hov)
+                {
+                    bool hh = ar.Contains(M);
+                    using (var bg = new SolidBrush(hh ? T.Danger : Color.FromArgb(180, 15, 23, 42))) g.FillEllipse(bg, ar);
+                    int ts = T.D(13);
+                    Icons.Draw(g, IconKind.Trash, new RectangleF(ar.X + (ar.Width - ts) / 2f, ar.Y + (ar.Height - ts) / 2f, ts, ts), Color.White);
+                }
+            }
+            else
+            {
+                bool fav = IsFav != null && IsFav(p);
+                if (fav || hov)
+                {
+                    bool hh = hov && ar.Contains(M);
+                    using (var bg = new SolidBrush(Color.FromArgb(hh ? 220 : 165, 15, 23, 42))) g.FillEllipse(bg, ar);
+                    var hi = new RectangleF(ar.X + ar.Width * 0.25f, ar.Y + ar.Height * 0.28f, ar.Width * 0.50f, ar.Height * 0.46f);
+                    Heart.Draw(g, hi, fav, hh ? Heart.Pink : Color.White);
+                }
+            }
 
-            if (sel) T.Stroke(g, new RectangleF(r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2), T.D(10), T.Accent, T.D(2));
-            else T.Stroke(g, rf, T.D(10), hov ? T.HoverBorder : T.Border, 1);
+            int ty = thumb.Bottom + T.D(7);
+            int nameRight = sel ? T.D(24) : T.D(10);
+            T.Txt(g, p.Name, T.Semi, new Rectangle(r.X + T.D(10), ty, r.Width - T.D(10) - nameRight, T.D(20)), T.Text, T.L | TextFormatFlags.EndEllipsis);
+            if (sel)
+            {
+                var chk = new Rectangle(r.Right - T.D(24), ty + T.D(2), T.D(16), T.D(16));
+                T.Fill(g, chk, T.D(8), T.Accent);
+                Icons.Draw(g, IconKind.Check, new RectangleF(chk.X + T.D(2), chk.Y + T.D(2), T.D(12), T.D(12)), T.AccentText);
+            }
+            T.Txt(g, p.Desc, T.Small, new Rectangle(r.X + T.D(10), ty + T.D(20), r.Width - T.D(20), T.D(17)), T.Dim, T.L | TextFormatFlags.EndEllipsis);
+
+            if (sel) T.Stroke(g, new RectangleF(r.X + 1f, r.Y + 1f, r.Width - 2, rf.Height - 1), T.D(12), T.Accent, T.D(2));
+            else T.Stroke(g, rf, T.D(12), hov ? T.HoverBorder : T.Border, 1);
         }
     }
 }

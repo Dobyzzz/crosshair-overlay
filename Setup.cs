@@ -23,7 +23,6 @@ namespace CrosshairOverlay
             Application.SetCompatibleTextRenderingDefault(false);
             float scale = 1f;
             using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f;
-            // use the same theme the user picked in the app (white + orange if nothing saved yet)
             try
             {
                 string cur = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrosshairOverlay", "current.txt");
@@ -32,7 +31,6 @@ namespace CrosshairOverlay
             catch { }
             T.Init(scale);
             bool uninstall = Array.IndexOf(args, "/uninstall") >= 0;
-            // "/auto" = started by the app's Update button: install straight away and reopen the app
             bool auto = Array.IndexOf(args, "/auto") >= 0;
             Application.Run(new SetupForm(uninstall, auto));
         }
@@ -40,6 +38,7 @@ namespace CrosshairOverlay
 
     class BigLogo : DControl
     {
+        public BigLogo() { SetRole(Surface.Side); }
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = Prep(e);
@@ -72,6 +71,7 @@ namespace CrosshairOverlay
         TextLabel status;
         ProgressLine progress;
         Control[] optionControls;
+        GroupCard optionsCard;
         bool done;
 
         static string DefaultDir
@@ -103,7 +103,7 @@ namespace CrosshairOverlay
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = T.Main;
             Font = T.Body;
-            ClientSize = new Size(D(560), D(uninstall ? 300 : 470));
+            ClientSize = new Size(D(580), D(uninstall ? 330 : 510));
             Text = uninstall ? "Uninstall " + AppInfo.Name : "Install " + AppInfo.Name;
             try
             {
@@ -112,51 +112,82 @@ namespace CrosshairOverlay
             }
             catch { }
 
-            Controls.Add(new BigLogo { Bounds = new Rectangle(D(28), D(28), D(64), D(64)) });
+            // Clean elevated header banner
+            var topBar = new SurfacePanel(Surface.Side) { Bounds = new Rectangle(0, 0, ClientSize.Width, D(104)) };
+            Controls.Add(topBar);
+            Controls.Add(new DividerLine(false) { Bounds = new Rectangle(0, D(104), ClientSize.Width, Math.Max(1, D(1))) });
+
+            topBar.Controls.Add(new BigLogo { Bounds = new Rectangle(D(28), D(22), D(58), D(58)) });
             string existing = InstalledDir();
             installDir = uninstall ? (existing ?? Path.GetDirectoryName(Application.ExecutablePath)) : (existing ?? DefaultDir);
             string sub = uninstall ? "Version " + AppInfo.Version
-                : existing != null ? "Already installed. This will update it to version " + AppInfo.Version
+                : existing != null ? "Already installed — ready to update to v" + AppInfo.Version
                 : "Version " + AppInfo.Version + "  ·  Crosshair overlay for Valorant";
-            header = new PageHeader(uninstall ? "Uninstall " + AppInfo.Name : AppInfo.Name, sub) { Bounds = new Rectangle(D(108), D(30), D(430), D(62)) };
-            Controls.Add(header);
+            header = new PageHeader(uninstall ? "Uninstall " + AppInfo.Name : AppInfo.Name, sub)
+            {
+                Bounds = new Rectangle(D(102), D(23), D(452), D(58))
+            };
+            header.SetRole(Surface.Side);
+            topBar.Controls.Add(header);
 
-            int x = D(28), w = D(504), y = D(116);
+            int x = D(28), w = D(524), y = D(124);
             if (!uninstall)
             {
-                var sec1 = new SectionLabel("INSTALL LOCATION") { Bounds = new Rectangle(x, y, w, D(22)) };
-                y += D(30);
-                pathField = new TextField("") { Bounds = new Rectangle(x, y, w - D(112), D(38)) };
+                var sec1 = new SectionLabel("INSTALL LOCATION") { Bounds = new Rectangle(x, y, w, D(20)) };
+                y += D(26);
+                pathField = new TextField("") { ShowClear = false, Bounds = new Rectangle(x, y, w - D(114), D(40)) };
                 pathField.Box.Text = installDir;
-                browse = new ButtonX("Browse...", null, false) { Bounds = new Rectangle(x + w - D(100), y, D(100), D(38)) };
+                browse = new ButtonX("Browse...", null, false) { Bounds = new Rectangle(x + w - D(104), y, D(104), D(40)) };
                 browse.Click += delegate { Browse(); };
-                y += D(54);
-                var sec2 = new SectionLabel("OPTIONS") { Bounds = new Rectangle(x, y, w, D(22)) };
-                y += D(28);
-                // on an update keep the desktop shortcut choice made last time
+                y += D(56);
+
+                var sec2 = new SectionLabel("OPTIONS") { Bounds = new Rectangle(x, y, w, D(20)) };
+                y += D(26);
+
+                optionsCard = new GroupCard { Bounds = new Rectangle(x, y, w, D(144)) };
+                var st = new Stacker(optionsCard, D(14), D(8), w - D(28), Surface.Card);
                 bool desktop = existing == null || File.Exists(DesktopLink);
-                optDesktop = new ToggleRow("Create a desktop shortcut") { Checked = desktop, Bounds = new Rectangle(x, y, w, D(38)) };
-                y += D(40);
-                optStartup = new ToggleRow("Start with Windows (in the tray)") { Checked = SafeStartupEnabled(), Bounds = new Rectangle(x, y, w, D(38)) };
-                y += D(40);
-                optLaunch = new ToggleRow("Open the app when setup finishes") { Checked = true, Bounds = new Rectangle(x, y, w, D(38)) };
-                optionControls = new Control[] { sec1, pathField, browse, sec2, optDesktop, optStartup, optLaunch };
+                optDesktop = st.Add(new ToggleRow("Create a desktop shortcut") { Checked = desktop }, D(38), D(2));
+                optionsCard.Dividers.Add(st.Y + D(1));
+                st.Gap(D(4));
+                optStartup = st.Add(new ToggleRow("Start with Windows (in the tray)") { Checked = SafeStartupEnabled() }, D(38), D(2));
+                optionsCard.Dividers.Add(st.Y + D(1));
+                st.Gap(D(4));
+                optLaunch = st.Add(new ToggleRow("Open the app when setup finishes") { Checked = true }, D(38), D(2));
+                optionsCard.Height = st.Y + D(8);
+
+                optionControls = new Control[] { sec1, pathField, browse, sec2, optionsCard };
             }
             else
             {
-                optRemoveData = new ToggleRow("Also delete my settings, saved and liked crosshairs") { Checked = false, Bounds = new Rectangle(x, y, w, D(38)) };
-                optionControls = new Control[] { optRemoveData };
+                optionsCard = new GroupCard { Bounds = new Rectangle(x, y, w, D(58)) };
+                var st = new Stacker(optionsCard, D(14), D(8), w - D(28), Surface.Card);
+                optRemoveData = st.Add(new ToggleRow("Also delete my settings, saved and liked crosshairs") { Checked = false }, D(38), D(2));
+                optionsCard.Height = st.Y + D(8);
+                optionControls = new Control[] { optionsCard };
             }
             Controls.AddRange(optionControls);
 
-            int by = ClientSize.Height - D(64);
-            status = new TextLabel { Bounds = new Rectangle(x, by - D(46), w, D(20)), Visible = false };
-            progress = new ProgressLine { Bounds = new Rectangle(x, by - D(22), w, D(12)), Visible = false };
-            secondary = new ButtonX("Cancel", null, false) { Bounds = new Rectangle(x + w - D(268), by, D(124), D(40)) };
-            primary = new ButtonX(uninstall ? "Uninstall" : (existing != null ? "Update" : "Install"), null, true) { Bounds = new Rectangle(x + w - D(136), by, D(136), D(40)) };
+            // Clean elevated footer bar
+            int footerH = D(68);
+            int fy = ClientSize.Height - footerH;
+            status = new TextLabel { Bounds = new Rectangle(x, fy - D(44), w, D(20)), Visible = false };
+            progress = new ProgressLine { Bounds = new Rectangle(x, fy - D(20), w, D(12)), Visible = false };
+            Controls.Add(status);
+            Controls.Add(progress);
+
+            Controls.Add(new DividerLine(false) { Bounds = new Rectangle(0, fy, ClientSize.Width, Math.Max(1, D(1))) });
+            var botBar = new SurfacePanel(Surface.Side) { Bounds = new Rectangle(0, fy + Math.Max(1, D(1)), ClientSize.Width, footerH) };
+            Controls.Add(botBar);
+
+            secondary = new ButtonX("Cancel", null, false) { Bounds = new Rectangle(x + w - D(268), D(14), D(124), D(40)) };
+            secondary.SetRole(Surface.Side);
+            primary = new ButtonX(uninstall ? "Uninstall" : (existing != null ? "Update" : "Install"), null, true) { Bounds = new Rectangle(x + w - D(136), D(14), D(136), D(40)) };
+            primary.SetRole(Surface.Side);
             secondary.Click += delegate { Close(); };
             primary.Click += delegate { if (done) Finish(); else if (uninstallMode) RunUninstall(); else RunInstall(); };
-            Controls.AddRange(new Control[] { status, progress, secondary, primary });
+            botBar.Controls.Add(secondary);
+            botBar.Controls.Add(primary);
         }
 
         protected override void OnShown(EventArgs e)
@@ -224,10 +255,9 @@ namespace CrosshairOverlay
         [System.Runtime.InteropServices.DllImport("shell32.dll")]
         static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
 
-        // ask Windows to drop cached icons, so an updated logo shows on shortcuts and the taskbar
         static void RefreshIcons()
         {
-            try { SHChangeNotify(0x08000000 /* SHCNE_ASSOCCHANGED */, 0, IntPtr.Zero, IntPtr.Zero); } catch { }
+            try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch { }
             try
             {
                 string ie4 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "ie4uinit.exe");
@@ -291,15 +321,20 @@ namespace CrosshairOverlay
                 header.Text = "All set!";
                 header.Sub = "Open it from the Start menu" + (optDesktop.Checked ? " or the desktop shortcut." : ".");
                 header.Invalidate();
-                foreach (Control c in optionControls) if (c != optLaunch) c.Visible = false;
-                optLaunch.Top = D(130);
+                foreach (Control c in optionControls) c.Visible = false;
+
+                var doneCard = new GroupCard { Bounds = new Rectangle(D(28), D(132), D(524), D(56)) };
+                optLaunch.Parent = doneCard;
+                optLaunch.SetBounds(D(14), D(8), D(496), D(38));
                 optLaunch.Enabled = true;
+                optLaunch.Visible = true;
+                Controls.Add(doneCard);
+
                 primary.Text = "Finish";
                 primary.Enabled = true;
                 secondary.Visible = false;
                 if (autoMode)
                 {
-                    // update done: reopen the app and close by itself
                     header.Text = "Updated to version " + AppInfo.Version;
                     header.Sub = "Reopening the app...";
                     var t = new System.Windows.Forms.Timer { Interval = 900 };
@@ -343,7 +378,6 @@ namespace CrosshairOverlay
         {
             base.OnFormClosed(e);
             if (!removeFolderOnExit) return;
-            // retry for up to ~30 s until this exe has exited and the folder can be deleted
             string q = "\"" + installDir + "\"";
             string cmd = "/c for /l %i in (1,1,30) do (ping -n 2 127.0.0.1 >nul & rmdir /s /q " + q + " 2>nul & if not exist " + q + " exit)";
             try
@@ -378,8 +412,6 @@ namespace CrosshairOverlay
                 Step("Removing files...", 0.85f);
                 string app = Path.Combine(installDir, AppInfo.ExeName);
                 if (File.Exists(app)) File.Delete(app);
-                // this uninstaller is running from the install folder: the folder is removed after
-                // this window closes (see OnFormClosed)
                 string self = Application.ExecutablePath;
                 if (string.Equals(Path.GetDirectoryName(Path.GetFullPath(self)), Path.GetFullPath(installDir), StringComparison.OrdinalIgnoreCase))
                     removeFolderOnExit = true;
@@ -395,7 +427,7 @@ namespace CrosshairOverlay
                 header.Text = "Uninstalled";
                 header.Sub = optRemoveData.Checked ? "The app and all settings were removed." : "The app was removed. Your settings are kept for next time.";
                 header.Invalidate();
-                optRemoveData.Visible = false;
+                optionsCard.Visible = false;
                 primary.Text = "Close";
                 primary.Enabled = true;
                 secondary.Visible = false;

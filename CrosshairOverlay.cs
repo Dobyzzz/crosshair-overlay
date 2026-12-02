@@ -184,6 +184,60 @@ namespace CrosshairOverlay
             return s;
         }
 
+        // Exports Settings into a valid Valorant crosshair profile code ("0;P;...") ready to import in-game.
+        public static string Format(Settings s)
+        {
+            var sb = new StringBuilder("0;P");
+            int ci = Array.IndexOf(Colors, s.MainColor);
+            if (ci > 0) sb.Append(";c;").Append(ci);
+            else if (ci < 0) sb.Append(";c;8;u;").Append(s.MainColor.ToString("X6")).Append("FF;b;1");
+
+            if (!s.Outline) sb.Append(";h;0");
+            else
+            {
+                if (s.OutlineThickness != 1) sb.Append(";t;").Append(Clamp(s.OutlineThickness, 1, 6));
+                if (s.OutlineOpacity != 50) sb.Append(";o;").Append(FmtPct(s.OutlineOpacity));
+            }
+
+            if (s.Dot)
+            {
+                sb.Append(";d;1");
+                if (s.DotSize != 2) sb.Append(";z;").Append(Clamp(s.DotSize, 1, 6));
+                if (s.DotOpacity != 100) sb.Append(";a;").Append(FmtPct(s.DotOpacity));
+            }
+
+            if (!s.Inner) sb.Append(";0b;0");
+            else
+            {
+                if (s.InnerThickness != 2) sb.Append(";0t;").Append(Clamp(s.InnerThickness, 0, 10));
+                if (s.InnerLength != 6) sb.Append(";0l;").Append(Clamp(s.InnerLength, 0, 20));
+                if (s.InnerSplit) sb.Append(";0v;").Append(Clamp(s.InnerLengthV, 0, 20)).Append(";0g;1");
+                if (s.InnerGap != 3) sb.Append(";0o;").Append(Clamp(s.InnerGap, 0, 20));
+                if (s.InnerOpacity != 80) sb.Append(";0a;").Append(FmtPct(s.InnerOpacity));
+                sb.Append(";0f;0");
+            }
+
+            if (!s.Outer) sb.Append(";1b;0");
+            else
+            {
+                if (s.OuterThickness != 2) sb.Append(";1t;").Append(Clamp(s.OuterThickness, 0, 10));
+                if (s.OuterLength != 2) sb.Append(";1l;").Append(Clamp(s.OuterLength, 0, 10));
+                if (s.OuterSplit) sb.Append(";1v;").Append(Clamp(s.OuterLengthV, 0, 10)).Append(";1g;1");
+                if (s.OuterGap != 10) sb.Append(";1o;").Append(Clamp(s.OuterGap, 0, 40));
+                if (s.OuterOpacity != 35) sb.Append(";1a;").Append(FmtPct(s.OuterOpacity));
+                sb.Append(";1m;0;1f;0");
+            }
+
+            return sb.ToString();
+        }
+
+        static int Clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+        static string FmtPct(int pct)
+        {
+            double v = Math.Max(0, Math.Min(100, pct)) / 100.0;
+            return v.ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
         static double Num(Dictionary<string, string> kv, string k, double def)
         {
             string v;

@@ -15,12 +15,11 @@ namespace CrosshairOverlay
         static readonly string CurrentFile = Path.Combine(DataDir, "current.txt");
         static readonly string FavFile = Path.Combine(DataDir, "favorites.txt");
         static readonly string MyFile = Path.Combine(DataDir, "my_crosshairs.txt");
-        static readonly Keys[] HotkeyChoices = {
-            Keys.F1, Keys.F2, Keys.F3, Keys.F4, Keys.F5, Keys.F6, Keys.F7, Keys.F8, Keys.F9, Keys.F10, Keys.F11, Keys.F12,
-            Keys.Insert, Keys.Home, Keys.End, Keys.PageUp, Keys.PageDown, Keys.Pause, Keys.Scroll };
         static readonly int[] MainSwatches = { 0xFFFFFF, 0x00FF00, 0x7FFF00, 0xDFFF00, 0xFFFF00, 0x00FFFF, 0xFF00FF, 0xFF0000, 0xFF8000, 0x3B82F6 };
         static readonly int[] OutlineSwatches = { 0x000000, 0x1F2937, 0x4B5563, 0xFFFFFF, 0x7F1D1D, 0x1E3A8A };
-        const int ContentW = 474;
+        const int WinW = 1140, WinH = 736;
+        const int SideW = 228, RightW = 344;
+        const int ContentW = 510;
         const string MyPrefix = "My Crosshair ";
 
         // page indexes
@@ -34,7 +33,8 @@ namespace CrosshairOverlay
         Panel[] pages;
         PreviewBox preview;
         PowerToggle power;
-        InfoBox hint;
+        ThemeSwitch themeSwitch;
+        ShortcutCard shortcuts;
 
         // Library
         List<Preset> builtIn, community, allPresets;
@@ -57,7 +57,7 @@ namespace CrosshairOverlay
         Timer updateTimer;
         bool updateChecking, updateDownloading, updateNotified;
 
-        string selectedKey;
+        string selectedKey, selectedName, selectedCode;
         bool applying;
         ThumbCard[] elemCards;
         Panel[] elemPanels;
@@ -80,16 +80,15 @@ namespace CrosshairOverlay
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = T.Main;
             Font = T.Body;
-            ClientSize = new Size(D(1080), D(700));
+            ClientSize = new Size(D(WinW), D(WinH));
             cfg = LoadCurrent();
             Icon = MakeIcon();
 
-            var content = new Panel { Dock = DockStyle.Fill, BackColor = T.Main };
-            var right = new Panel { Dock = DockStyle.Right, Width = D(330), BackColor = T.Side };
-            var side = new Panel { Dock = DockStyle.Left, Width = D(220), BackColor = T.Side };
-            // thin divider lines between the sidebar, the page and the preview panel
-            var lineR = new Panel { Dock = DockStyle.Right, Width = Math.Max(1, D(1)), BackColor = T.Border };
-            var lineL = new Panel { Dock = DockStyle.Left, Width = Math.Max(1, D(1)), BackColor = T.Border };
+            var content = new SurfacePanel(Surface.Main) { Dock = DockStyle.Fill };
+            var right = new SurfacePanel(Surface.Side) { Dock = DockStyle.Right, Width = D(RightW) };
+            var side = new SurfacePanel(Surface.Side) { Dock = DockStyle.Left, Width = D(SideW) };
+            var lineR = new DividerLine(false) { Dock = DockStyle.Right, Width = Math.Max(1, D(1)) };
+            var lineL = new DividerLine(false) { Dock = DockStyle.Left, Width = Math.Max(1, D(1)) };
             Controls.Add(content);
             Controls.Add(lineR);
             Controls.Add(right);
@@ -148,7 +147,7 @@ namespace CrosshairOverlay
         {
             if (!Updater.Enabled || updateChecking || updateDownloading) return;
             updateChecking = true;
-            if (manual) SetUpdateStatus("Checking...");
+            if (manual) SetUpdateStatus("Checking for updates...");
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
                 UpdateInfo info = null;
@@ -161,7 +160,7 @@ namespace CrosshairOverlay
                     {
                         updateChecking = false;
                         if (info != null) ShowUpdate(info);
-                        else if (manual) SetUpdateStatus(error != null ? "Couldn't check: " + error : "You're up to date (version " + AppInfo.Version + ").");
+                        else if (manual) SetUpdateStatus(error != null ? "Couldn't check: " + error : "You're up to date (v" + AppInfo.Version + ").");
                     }));
                 }
                 catch { }
@@ -182,7 +181,7 @@ namespace CrosshairOverlay
             updateBtn.Visible = true;
             updateBtn.Enabled = true;
             updateBtn.BringToFront();
-            SetUpdateStatus("Version " + info.Version + " is available. Press \"Update to " + info.Version + "\" at the top right.");
+            SetUpdateStatus("Version " + info.Version + " is available — press \"Update to " + info.Version + "\" at the top right.");
             if (!updateNotified && tray != null)
             {
                 updateNotified = true;
@@ -233,23 +232,37 @@ namespace CrosshairOverlay
 
         void BuildSide(Panel side)
         {
-            side.Controls.Add(new LogoBox { BackColor = T.Side, Bounds = new Rectangle(D(20), D(22), D(190), D(44)) });
-            side.Controls.Add(new SectionLabel("MENU") { BackColor = T.Side, Bounds = new Rectangle(D(20), D(88), D(180), D(20)) });
-            string[,] items = {
-                { "", "Library" },
-                { "", "Saved" },
-                { "", "Editor" },
-                { "", "Settings" } };
-            navs = new NavItem[items.GetLength(0)];
+            side.Controls.Add(new LogoBox { Bounds = new Rectangle(D(18), D(20), D(SideW - 32), D(42)) });
+            side.Controls.Add(new DividerLine(true) { Bounds = new Rectangle(D(18), D(74), D(SideW - 36), Math.Max(1, D(1))) });
+            var navLabel = new SectionLabel("WORKSPACE") { Bounds = new Rectangle(D(20), D(88), D(SideW - 40), D(18)) };
+            navLabel.SetRole(Surface.Side);
+            side.Controls.Add(navLabel);
+
+            IconKind[] navIcons = { IconKind.Library, IconKind.Saved, IconKind.Editor, IconKind.Settings };
+            string[] navLabels = { "Library", "Saved", "Editor", "Settings" };
+            navs = new NavItem[navLabels.Length];
             for (int i = 0; i < navs.Length; i++)
             {
-                var n = new NavItem(items[i, 0], items[i, 1]) { Bounds = new Rectangle(D(12), D(116) + i * D(46), D(196), D(42)) };
+                var n = new NavItem(navIcons[i], navLabels[i]) { Bounds = new Rectangle(D(12), D(114) + i * D(46), D(SideW - 24), D(42)) };
                 int idx = i;
                 n.Click += delegate { SelectPage(idx); };
                 navs[i] = n;
                 side.Controls.Add(n);
             }
-            power = new PowerToggle { Bounds = new Rectangle(D(12), D(700 - 104), D(196), D(88)) };
+
+            side.Controls.Add(new DividerLine(true) { Bounds = new Rectangle(D(18), D(WinH - 160), D(SideW - 36), Math.Max(1, D(1))) });
+
+            themeSwitch = new ThemeSwitch { Bounds = new Rectangle(D(14), D(WinH - 148), D(SideW - 28), D(36)) };
+            themeSwitch.Changed = light =>
+            {
+                cfg.LightTheme = light;
+                ApplyThemeNow();
+                RefreshControls();
+                dirty = true;
+            };
+            side.Controls.Add(themeSwitch);
+
+            power = new PowerToggle { Bounds = new Rectangle(D(14), D(WinH - 102), D(SideW - 28), D(88)) };
             power.IsOn = () => cfg.Visible;
             power.KeyHint = () => KeyName(cfg.ToggleKey);
             power.Click += delegate { ToggleVisible(); };
@@ -258,52 +271,103 @@ namespace CrosshairOverlay
 
         void BuildRight(Panel right)
         {
-            right.Controls.Add(new SectionLabel("PREVIEW") { BackColor = T.Side, Bounds = new Rectangle(D(16), D(24), D(298), D(20)) });
+            int x = D(18), w = D(RightW - 36);
+            var hdr = new SectionLabel("LIVE PREVIEW") { Bounds = new Rectangle(x, D(22), D(130), D(20)) };
+            hdr.SetRole(Surface.Side);
+            right.Controls.Add(hdr);
+
             // only shown when a newer version exists on GitHub
-            updateBtn = new ButtonX("Update", "", true) { BackColor = T.Side, Visible = false, Bounds = new Rectangle(D(16) + D(298) - D(170), D(16), D(170), D(32)) };
+            updateBtn = new ButtonX("Update", IconKind.Update, true) { Visible = false, Bounds = new Rectangle(x + w - D(172), D(15), D(172), D(34)) };
+            updateBtn.SetRole(Surface.Side);
             updateBtn.Click += delegate { StartUpdate(); };
             right.Controls.Add(updateBtn);
             updateBtn.BringToFront();
-            preview = new PreviewBox { BackColor = T.Side, Bounds = new Rectangle(D(16), D(54), D(298), D(298)) };
+
+            preview = new PreviewBox { Bounds = new Rectangle(x, D(52), w, w) };
             preview.Cfg = () => cfg;
             preview.Rgb = CurrentRgb;
+            preview.Label = () => !string.IsNullOrEmpty(selectedName) ? selectedName : "Custom";
             right.Controls.Add(preview);
 
             // background behind every crosshair preview (this panel, Library/Saved cards, Editor cards)
-            var seg = new Segment(new[] { "Dark", "Light", "Wall" }) { BackColor = T.Side, Bounds = new Rectangle(D(16), D(364), D(298), D(36)) };
+            var seg = new Segment(new[] { "Dark", "Light", "Wall" })
+            {
+                Dots = new[] { T.Rgb(0x1f2530), T.Rgb(0xdce2ec), T.Rgb(0xc4b49c) },
+                Bounds = new Rectangle(x, D(52) + w + D(10), w, D(36))
+            };
+            seg.SetRole(Surface.Side);
             seg.Index = Math.Max(0, Math.Min(2, cfg.ViewBg));
             preview.Bg = seg.Index;
             seg.Changed = i => { cfg.ViewBg = i; dirty = true; ApplyViewBg(); };
             right.Controls.Add(seg);
 
-            var zoom = new SliderRow("Zoom", 1, 10) { BackColor = T.Side, LabelW = D(52), Unit = "x", Bounds = new Rectangle(D(16), D(408), D(298), D(36)) };
+            var zoom = new SliderRow("Zoom", 1, 10)
+            {
+                LabelW = D(48),
+                Unit = "×",
+                Bounds = new Rectangle(x, D(52) + w + D(54), w, D(34))
+            };
+            zoom.SetRole(Surface.Side);
             zoom.Value = preview.Zoom;
             zoom.Changed = v => { preview.Zoom = v; preview.Invalidate(); };
             preview.ZoomChanged = () => zoom.Value = preview.Zoom;
             right.Controls.Add(zoom);
 
-            hint = new InfoBox { BackColor = T.Side, Bounds = new Rectangle(D(16), D(458), D(298), D(160)) };
-            right.Controls.Add(hint);
+            var copyVal = new ButtonX("Copy Valorant code", IconKind.Copy, false) { Bounds = new Rectangle(x, D(52) + w + D(96), w, D(38)) };
+            copyVal.SetRole(Surface.Side);
+            copyVal.Click += delegate { CopyCode(copyVal, "Copy Valorant code"); };
+            right.Controls.Add(copyVal);
 
-            var hide = new ButtonX("Minimize to tray", "", false) { BackColor = T.Side, Bounds = new Rectangle(D(16), D(632), D(298), D(40)) };
+            int scY = D(52) + w + D(144);
+            int hideY = D(WinH - 56);
+            shortcuts = new ShortcutCard { Bounds = new Rectangle(x, scY, w, hideY - scY - D(10)) };
+            right.Controls.Add(shortcuts);
+
+            var hide = new ButtonX("Minimize to tray", IconKind.Tray, false) { Bounds = new Rectangle(x, hideY, w, D(40)) };
+            hide.SetRole(Surface.Side);
             hide.Click += delegate { HideToTray(); };
             right.Controls.Add(hide);
         }
 
-        Stacker NewPage(Panel content, string title, string sub, out Panel page)
+        Stacker NewPage(Panel content, string title, string sub, out Panel page, int headerW)
         {
-            var pg = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = T.Main, Visible = false };
+            var pg = new SurfacePanel(Surface.Main) { Dock = DockStyle.Fill, AutoScroll = true, Visible = false };
             pg.HandleCreated += delegate { T.SetWindowTheme(pg.Handle, T.ScrollTheme, null); };
             content.Controls.Add(pg);
             page = pg;
-            var st = new Stacker(pg, D(26), D(24), D(ContentW));
-            st.Add(new PageHeader(title, sub), D(62), D(14));
+            var st = new Stacker(pg, D(26), D(22), D(ContentW));
+            var hdr = new PageHeader(title, sub);
+            hdr.SetBounds(st.X, st.Y, D(headerW), D(58));
+            pg.Controls.Add(hdr);
+            st.Gap(D(58) + D(14));
             return st;
         }
 
-        static void EndPage(Stacker st) { st.Add(new Control { BackColor = T.Main }, D(24), 0); }
+        Stacker NewPage(Panel content, string title, string sub, out Panel page)
+        {
+            return NewPage(content, title, sub, out page, ContentW);
+        }
 
-        void Section(Stacker st, string text) { st.Gap(D(6)); st.Add(new SectionLabel(text), D(22), D(6)); }
+        static void EndPage(Stacker st) { st.Add(new SurfacePanel(Surface.Main), D(22), 0); }
+
+        void Section(Stacker st, string text) { st.Gap(D(8)); st.Add(new SectionLabel(text), D(20), D(6)); }
+
+        // Builds an elevated GroupCard on a Stacker and invokes `build` with an inner card-role Stacker.
+        GroupCard AddCard(Stacker st, Action<Stacker, GroupCard> build, int bottomGap)
+        {
+            var card = new GroupCard { Width = D(ContentW) };
+            var inner = new Stacker(card, D(14), D(8), D(ContentW - 28), Surface.Card);
+            build(inner, card);
+            card.Height = inner.Y + D(10);
+            st.Add(card, card.Height, bottomGap);
+            return card;
+        }
+
+        static void CardDivider(Stacker inner, GroupCard card)
+        {
+            card.Dividers.Add(inner.Y + T.D(2));
+            inner.Gap(T.D(6));
+        }
 
         void BuildPages(Panel content)
         {
@@ -316,30 +380,30 @@ namespace CrosshairOverlay
 
         // ---------- Library ----------
 
-        static readonly string[] LibCategories = { "Popular", "Pro", "Competitive", "Streamer", "Fun", "Basic" };
-        const int CatBasic = 5;
+        static readonly string[] LibCategories = { "Featured", "Pro Roster", "Originals", "Aim Styles", "Fun & Meme" };
 
         PresetGrid MakeGrid(Panel page, Stacker st)
         {
             var g = new PresetGrid();
-            g.SetBounds(st.X, st.Y, D(ContentW) + D(14), D(700) - st.Y - D(10));
+            g.SetBounds(st.X, st.Y, D(ContentW) + D(14), D(WinH) - st.Y - D(14));
             page.Controls.Add(g);
             g.Picked = PickPreset;
+            g.Copied = CopyPresetCode;
             return g;
         }
 
         void BuildLibraryPage(Panel content)
         {
             Panel page;
-            Stacker st = NewPage(content, "Library", "Click a card to use it right away. Tap the heart to keep it in Saved.", out page);
+            Stacker st = NewPage(content, "Library", "Curated pro presets, Studio Originals & fun crosshairs. Click copy for Valorant code.", out page);
             page.AutoScroll = false;
             pages[PageLibrary] = page;
 
             libChips = st.Add(new ChipBar(LibCategories), D(34), D(10));
             libChips.Changed = i => FilterLibrary(false);
-            libSearch = st.Add(new TextField("Search by name, e.g. TenZ, aspas, Demon1"), D(36), D(6));
+            libSearch = st.Add(new TextField("Search pro players or styles, e.g. TenZ, Primmie, Shuriken") { LeadingIcon = IconKind.Search }, D(40), D(8));
             libSearch.Box.TextChanged += delegate { FilterLibrary(false); };
-            libCount = st.Add(new TextLabel(), D(20), D(6));
+            libCount = st.Add(new TextLabel(), D(20), D(8));
             libGrid = MakeGrid(page, st);
             libGrid.IsFav = p => favs.Contains(p.Key);
             libGrid.FavToggled = p =>
@@ -358,20 +422,16 @@ namespace CrosshairOverlay
             int cat = libChips.Index;
             string q = libSearch.Box.Text.Trim();
             var list = new List<Preset>();
-            int rank = 0;
-            foreach (Preset p in cat == CatBasic ? builtIn : community)
+            foreach (Preset p in allPresets)
             {
                 if (cat == 1 && !p.HasTag("pro")) continue;
-                if (cat == 2 && !p.HasTag("competitive")) continue;
-                if (cat == 3 && !p.HasTag("streamer")) continue;
-                if (cat == 4 && !p.HasTag("funny")) continue;
-                // rank inside the chosen category, counted before the search filter
-                rank++;
-                p.ShownRank = rank;
-                if (q.Length > 0 && p.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (cat == 2 && !p.HasTag("original")) continue;
+                if (cat == 3 && !p.HasTag("style")) continue;
+                if (cat == 4 && !p.HasTag("fun")) continue;
+                if (q.Length > 0 && p.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 && p.Desc.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 list.Add(p);
             }
-            libGrid.ShowRank = cat != CatBasic;
+            libGrid.ShowRank = cat == 0;
             libGrid.SetItems(list, keepScroll);
             UpdateCounts();
         }
@@ -383,21 +443,23 @@ namespace CrosshairOverlay
         void BuildSavedPage(Panel content)
         {
             Panel page;
-            Stacker st = NewPage(content, "Saved", "Your own designs and the crosshairs you liked, all in one place.", out page);
+            Stacker st = NewPage(content, "Saved", "Your own designs and favorite crosshairs, all in one place.", out page);
             page.AutoScroll = false;
             pages[PageSaved] = page;
 
-            codeField = st.Place(new TextField("Paste a code: Valorant (0;P;...) or this app (CH1:...)"), 0, D(ContentW - 112), D(38));
-            var import = st.Place(new ButtonX("Import", "", true), D(ContentW - 100), D(100), D(38));
+            codeField = st.Place(new TextField("Paste a code: Valorant (0;P;...) or this app (CH1:...)") { LeadingIcon = IconKind.Paste }, 0, D(ContentW - 116), D(40));
+            var import = st.Place(new ButtonX("Import", IconKind.Import, true), D(ContentW - 106), D(106), D(40));
             import.Click += delegate { ImportCode(import); };
             codeField.Box.KeyDown += (o, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ImportCode(import); } };
-            st.Gap(D(50));
+            st.Gap(D(52));
 
             savedChips = st.Add(new ChipBar(SavedCategories) { HeartIndex = 2 }, D(34), D(10));
             savedChips.Changed = i => FilterSaved(false);
-            savedCount = st.Add(new TextLabel(), D(20), D(6));
+            savedCount = st.Add(new TextLabel(), D(20), D(8));
             savedGrid = MakeGrid(page, st);
-            savedGrid.IsFav = p => p.Key.StartsWith("my:") || favs.Contains(p.Key);
+            savedGrid.EmptyIcon = IconKind.Saved;
+            savedGrid.IsOwned = p => p.Key.StartsWith("my:");
+            savedGrid.IsFav = p => favs.Contains(p.Key);
             savedGrid.FavToggled = p =>
             {
                 if (p.Key.StartsWith("my:"))
@@ -433,7 +495,7 @@ namespace CrosshairOverlay
                 foreach (Preset p in allPresets) if (favs.Contains(p.Key)) list.Add(p);
             savedGrid.ShowRank = false;
             savedGrid.EmptyText = cat == 1
-                ? "No designs yet.\nMake one in Editor and press Save."
+                ? "No custom designs yet.\nCraft one in Editor and press Save."
                 : cat == 2
                     ? "No liked crosshairs yet.\nTap the heart on any card in Library."
                     : "Nothing saved yet.\nTap the heart on a card in Library, or press Save in Editor.";
@@ -445,14 +507,23 @@ namespace CrosshairOverlay
         {
             if (libCount != null)
             {
-                string what = libChips.Index == CatBasic ? "basic crosshairs" : "crosshairs, most popular first";
+                string[] labels = { "curated crosshairs", "pro player crosshairs", "Studio Original designs", "aim-style presets", "fun & meme crosshairs" };
+                string what = libChips.Index >= 0 && libChips.Index < labels.Length ? labels[libChips.Index] : "crosshairs";
                 libCount.Text = libGrid.Items.Count + " " + what;
             }
+            int liked = 0;
+            foreach (Preset p in allPresets) if (favs.Contains(p.Key)) liked++;
             if (savedCount != null)
             {
-                int liked = 0;
-                foreach (Preset p in allPresets) if (favs.Contains(p.Key)) liked++;
                 savedCount.Text = mine.Count + " my designs  ·  " + liked + " liked";
+            }
+            if (navs != null)
+            {
+                navs[PageLibrary].Badge = allPresets != null ? allPresets.Count.ToString() : "";
+                int totalSaved = mine.Count + liked;
+                navs[PageSaved].Badge = totalSaved > 0 ? totalSaved.ToString() : "";
+                navs[PageLibrary].Invalidate();
+                navs[PageSaved].Invalidate();
             }
         }
 
@@ -462,9 +533,18 @@ namespace CrosshairOverlay
             ApplyProfile(p.S.Clone());
             applying = false;
             selectedKey = p.Key;
+            selectedName = p.Name;
+            selectedCode = !string.IsNullOrEmpty(p.Code) ? p.Code : ValorantCode.Format(p.S);
             libGrid.SelectedKey = savedGrid.SelectedKey = p.Key;
             libGrid.Invalidate();
             savedGrid.Invalidate();
+            preview.Invalidate();
+        }
+
+        void CopyPresetCode(Preset p)
+        {
+            string code = !string.IsNullOrEmpty(p.Code) ? p.Code : ValorantCode.Format(p.S);
+            try { Clipboard.SetText(code); } catch { }
         }
 
         // Import a Valorant or app code: use it now and keep it under Saved > My designs.
@@ -483,7 +563,7 @@ namespace CrosshairOverlay
             savedChips.Index = 0;
             savedChips.Invalidate();
             FilterSaved(false);
-            Flash(btn, "Added", "Import");
+            Flash(btn, "Added!", "Import");
         }
 
         static void Flash(ButtonX btn, string text, string normal)
@@ -527,16 +607,22 @@ namespace CrosshairOverlay
             int before = mine.Count;
             Preset p = AddDesign(cfg, MyPrefix);
             selectedKey = p.Key;
+            selectedName = p.Name;
             libGrid.SelectedKey = savedGrid.SelectedKey = p.Key;
             FilterSaved(true);
-            Flash(btn, mine.Count > before ? "Saved as " + p.Name : "Already saved", "Save");
+            preview.Invalidate();
+            Flash(btn, mine.Count > before ? "Saved!" : "Already saved", "Save");
         }
 
-        void CopyCode(ButtonX btn)
+        void CopyCode(ButtonX btn, string normalLabel)
         {
-            try { Clipboard.SetText(cfg.ToShareCode()); Flash(btn, "Copied!", "Copy code"); }
-            catch { Flash(btn, "Copy failed", "Copy code"); }
+            string code = !string.IsNullOrEmpty(selectedCode) ? selectedCode : ValorantCode.Format(cfg);
+            string okText = normalLabel.Length > 12 ? "Copied Valorant code!" : "Copied!";
+            try { Clipboard.SetText(code); Flash(btn, okText, normalLabel); }
+            catch { Flash(btn, "Copy failed", normalLabel); }
         }
+
+        void CopyCode(ButtonX btn) { CopyCode(btn, "Copy code"); }
 
         // ---------- data loading / migration ----------
 
@@ -544,24 +630,14 @@ namespace CrosshairOverlay
         {
             builtIn = Presets();
             community = LoadCommunityPresets();
-            allPresets = new List<Preset>(community);
-            allPresets.AddRange(builtIn);
+            // Featured order: a balanced showcase of top Originals, Pro Legends, Aim Styles, and Fun & Meme
+            allPresets = new List<Preset>();
+            int origLead = 6;
+            for (int i = 0; i < builtIn.Count && i < origLead; i++) allPresets.Add(builtIn[i]);
+            allPresets.AddRange(community);
+            for (int i = origLead; i < builtIn.Count; i++) allPresets.Add(builtIn[i]);
             LoadFavs();
             LoadMine();
-        }
-
-        static string TagText(string[] tags)
-        {
-            var parts = new List<string>();
-            foreach (string t in tags)
-            {
-                if (t == "pro") parts.Add("Pro");
-                else if (t == "competitive") parts.Add("Competitive");
-                else if (t == "streamer") parts.Add("Streamer");
-                else if (t == "funny") parts.Add("Fun");
-                else parts.Add(t);
-            }
-            return parts.Count > 0 ? string.Join(" · ", parts.ToArray()) : "Community";
         }
 
         static List<Preset> LoadCommunityPresets()
@@ -581,11 +657,18 @@ namespace CrosshairOverlay
                         Settings st;
                         try { st = ValorantCode.Parse(f[2]); } catch { continue; }
                         rank++;
-                        string[] tags = f[1].Length > 0 ? f[1].Split(',') : new string[0];
+                        string[] tags = f[1].Length > 0 ? f[1].Split(',') : new string[] { "pro" };
                         string nm = f[0].Trim();
-                        var p = new Preset(nm, TagText(tags), st) { Tags = tags, Rank = rank, Code = f[2] };
-                        // the crosshair's id never changes, so a heart survives list updates
-                        p.Key = f.Length > 3 && f[3].Trim().Length > 0 ? "sg:" + f[3].Trim() : "sg:" + nm + "|" + f[2];
+                        string desc = f.Length > 4 && f[4].Trim().Length > 0 ? f[4].Trim() : "Pro Player";
+                        var p = new Preset(nm, desc, st)
+                        {
+                            Tags = tags,
+                            Rank = rank,
+                            Code = f[2],
+                            Badge = "PRO",
+                            BadgeRgb = 0xf59e0b
+                        };
+                        p.Key = f.Length > 3 && f[3].Trim().Length > 0 ? f[3].Trim() : "pro:" + nm.ToLowerInvariant();
                         p.LegacyKey = "sg:" + nm + "|" + f[2];
                         list.Add(p);
                     }
@@ -606,14 +689,12 @@ namespace CrosshairOverlay
             }
             catch (Exception ex) { SaveError("Loading liked crosshairs", ex); }
 
-            // Older versions stored likes differently; convert them to the current keys.
             bool changed = false;
             foreach (string k in new List<string>(favs))
             {
                 Preset hit = null;
                 if (k.StartsWith("my:"))
                 {
-                    // your designs now always appear in Saved, they no longer need a like
                     favs.Remove(k);
                     changed = true;
                     continue;
@@ -648,7 +729,7 @@ namespace CrosshairOverlay
                     string[] f = line.Split('\t');
                     if (f.Length < 2 || f[0].Trim().Length == 0) continue;
                     string name = f[0].Trim();
-                    const string oldPrefix = "เป้าของฉัน "; // "เป้าของฉัน " from the Thai version
+                    const string oldPrefix = "เป้าของฉัน ";
                     if (name.StartsWith(oldPrefix)) { name = MyPrefix + name.Substring(oldPrefix.Length); changed = true; }
                     var p = new Preset(name, "Your design", Settings.Parse(f[1]));
                     p.Key = "my:" + p.Name;
@@ -666,8 +747,6 @@ namespace CrosshairOverlay
             WriteLinesSafe(MyFile, lines.ToArray(), "your designs");
         }
 
-        // Write to a temp file first, then swap it in, so a crash or kill mid-write can never
-        // leave an empty or half-written file. Tells the user if saving fails.
         bool WriteLinesSafe(string path, string[] lines, string what)
         {
             try
@@ -685,7 +764,7 @@ namespace CrosshairOverlay
         void SaveError(string what, Exception ex)
         {
             if (tray == null || saveErrorShown) return;
-            saveErrorShown = true; // show once per run, so a repeated failure does not spam
+            saveErrorShown = true;
             try { tray.ShowBalloonTip(5000, AppInfo.Name, what + " failed: " + ex.Message, ToolTipIcon.Warning); }
             catch { }
         }
@@ -707,29 +786,27 @@ namespace CrosshairOverlay
         void BuildEditorPage(Panel content)
         {
             Panel page;
-            Stacker st = NewPage(content, "Editor", "Pick a part to adjust.", out page);
+            Stacker st = NewPage(content, "Editor", "Select a layer to fine-tune every pixel.", out page, ContentW - 266);
             pages[PageEditor] = page;
 
-            var save = new ButtonX("Save", "", true);
-            save.SetBounds(st.X + D(ContentW) - D(150), D(30), D(150), D(38));
+            var save = new ButtonX("Save", IconKind.Save, true);
+            save.SetBounds(st.X + D(ContentW) - D(128), D(28), D(128), D(38));
             save.Click += delegate { SaveDesign(save); };
-            var copy = new ButtonX("Copy code", "", false);
-            copy.SetBounds(st.X + D(ContentW) - D(150) - D(10) - D(130), D(30), D(130), D(38));
+            var copy = new ButtonX("Copy code", IconKind.Copy, false);
+            copy.SetBounds(st.X + D(ContentW) - D(128) - D(10) - D(118), D(28), D(118), D(38));
             copy.Click += delegate { CopyCode(copy); };
             page.Controls.Add(save);
             page.Controls.Add(copy);
-            save.BringToFront();
-            copy.BringToFront();
 
             string[] names = { "Inner", "Outer", "Dot", "Circle", "Outline", "Color" };
             int n = names.Length, gap = D(10), cols = 3;
-            int cw = (D(ContentW) - gap * (cols - 1)) / cols, ch = D(64);
+            int cw = (D(ContentW) - gap * (cols - 1)) / cols, ch = D(68);
             elemCards = new ThumbCard[n];
             elemPanels = new Panel[n];
             for (int i = 0; i < n; i++)
             {
                 int k = i;
-                var c = new ThumbCard(names[i]) { Horizontal = true, ShowStatus = k < 5 };
+                var c = new ThumbCard(names[i]) { Horizontal = true, ShowStatus = k < 5, ShowSwatch = k == 5 };
                 c.Shape = () => ElemShape(k);
                 c.Rgb = CurrentRgb;
                 c.Click += delegate { SelectElem(k); };
@@ -740,73 +817,91 @@ namespace CrosshairOverlay
             st.Gap(2 * ch + gap + D(18));
             int top = st.Y;
 
-            Stacker s = ElemPanel(page, 0, top, "INNER LINES");
-            Toggle(s, "Show inner lines", () => cfg.Inner, v => cfg.Inner = v);
-            Slider(s, "Length", 0, 50, () => cfg.InnerLength, v => cfg.InnerLength = v, "");
-            Slider(s, "Thickness", 1, 20, () => cfg.InnerThickness, v => cfg.InnerThickness = v, "").Step = EvenStep;
-            EvenToggle(s);
-            Slider(s, "Gap from center", 0, 50, () => cfg.InnerGap, v => cfg.InnerGap = v, "");
-            Slider(s, "Opacity", 0, 100, () => cfg.InnerOpacity, v => cfg.InnerOpacity = v, "%");
-            Toggle(s, "Separate vertical length", () => cfg.InnerSplit, v => cfg.InnerSplit = v);
-            Slider(s, "Vertical length", 0, 50, () => cfg.InnerLengthV, v => cfg.InnerLengthV = v, "");
-            Toggle(s, "T-Style (no top line)", () => cfg.TStyle, v => cfg.TStyle = v);
-            FinishElem(0, s);
+            BuildElemCard(page, 0, top, "INNER LINES", (s, card) =>
+            {
+                Toggle(s, "Show inner lines", () => cfg.Inner, v => cfg.Inner = v);
+                CardDivider(s, card);
+                Slider(s, "Length", 0, 50, () => cfg.InnerLength, v => cfg.InnerLength = v, "");
+                Slider(s, "Thickness", 1, 20, () => cfg.InnerThickness, v => cfg.InnerThickness = v, "").Step = EvenStep;
+                EvenToggle(s);
+                Slider(s, "Gap from center", 0, 50, () => cfg.InnerGap, v => cfg.InnerGap = v, "");
+                Slider(s, "Opacity", 0, 100, () => cfg.InnerOpacity, v => cfg.InnerOpacity = v, "%");
+                CardDivider(s, card);
+                Toggle(s, "Separate vertical length", () => cfg.InnerSplit, v => cfg.InnerSplit = v);
+                Slider(s, "Vertical length", 0, 50, () => cfg.InnerLengthV, v => cfg.InnerLengthV = v, "");
+                CardDivider(s, card);
+                Toggle(s, "T-Style (no top line)", () => cfg.TStyle, v => cfg.TStyle = v);
+            });
 
-            s = ElemPanel(page, 1, top, "OUTER LINES");
-            Toggle(s, "Show outer lines", () => cfg.Outer, v => cfg.Outer = v);
-            Slider(s, "Length", 0, 50, () => cfg.OuterLength, v => cfg.OuterLength = v, "");
-            Slider(s, "Thickness", 1, 20, () => cfg.OuterThickness, v => cfg.OuterThickness = v, "").Step = EvenStep;
-            EvenToggle(s);
-            Slider(s, "Gap from center", 0, 80, () => cfg.OuterGap, v => cfg.OuterGap = v, "");
-            Slider(s, "Opacity", 0, 100, () => cfg.OuterOpacity, v => cfg.OuterOpacity = v, "%");
-            Toggle(s, "Separate vertical length", () => cfg.OuterSplit, v => cfg.OuterSplit = v);
-            Slider(s, "Vertical length", 0, 50, () => cfg.OuterLengthV, v => cfg.OuterLengthV = v, "");
-            FinishElem(1, s);
+            BuildElemCard(page, 1, top, "OUTER LINES", (s, card) =>
+            {
+                Toggle(s, "Show outer lines", () => cfg.Outer, v => cfg.Outer = v);
+                CardDivider(s, card);
+                Slider(s, "Length", 0, 50, () => cfg.OuterLength, v => cfg.OuterLength = v, "");
+                Slider(s, "Thickness", 1, 20, () => cfg.OuterThickness, v => cfg.OuterThickness = v, "").Step = EvenStep;
+                EvenToggle(s);
+                Slider(s, "Gap from center", 0, 80, () => cfg.OuterGap, v => cfg.OuterGap = v, "");
+                Slider(s, "Opacity", 0, 100, () => cfg.OuterOpacity, v => cfg.OuterOpacity = v, "%");
+                CardDivider(s, card);
+                Toggle(s, "Separate vertical length", () => cfg.OuterSplit, v => cfg.OuterSplit = v);
+                Slider(s, "Vertical length", 0, 50, () => cfg.OuterLengthV, v => cfg.OuterLengthV = v, "");
+            });
 
-            s = ElemPanel(page, 2, top, "CENTER DOT");
-            Toggle(s, "Show center dot", () => cfg.Dot, v => cfg.Dot = v);
-            Slider(s, "Size", 1, 20, () => cfg.DotSize, v => cfg.DotSize = v, "").Step = EvenStep;
-            EvenToggle(s);
-            Slider(s, "Opacity", 0, 100, () => cfg.DotOpacity, v => cfg.DotOpacity = v, "%");
-            Toggle(s, "Round dot", () => cfg.DotRound, v => cfg.DotRound = v);
-            FinishElem(2, s);
+            BuildElemCard(page, 2, top, "CENTER DOT", (s, card) =>
+            {
+                Toggle(s, "Show center dot", () => cfg.Dot, v => cfg.Dot = v);
+                CardDivider(s, card);
+                Slider(s, "Size", 1, 20, () => cfg.DotSize, v => cfg.DotSize = v, "").Step = EvenStep;
+                EvenToggle(s);
+                Slider(s, "Opacity", 0, 100, () => cfg.DotOpacity, v => cfg.DotOpacity = v, "%");
+                CardDivider(s, card);
+                Toggle(s, "Round dot", () => cfg.DotRound, v => cfg.DotRound = v);
+            });
 
-            s = ElemPanel(page, 3, top, "CIRCLE");
-            Toggle(s, "Show circle", () => cfg.Circle, v => cfg.Circle = v);
-            Slider(s, "Radius", 2, 100, () => cfg.CircleRadius, v => cfg.CircleRadius = v, "");
-            Slider(s, "Line thickness", 1, 10, () => cfg.CircleThickness, v => cfg.CircleThickness = v, "");
-            Slider(s, "Opacity", 0, 100, () => cfg.CircleOpacity, v => cfg.CircleOpacity = v, "%");
-            FinishElem(3, s);
+            BuildElemCard(page, 3, top, "CIRCLE", (s, card) =>
+            {
+                Toggle(s, "Show circle", () => cfg.Circle, v => cfg.Circle = v);
+                CardDivider(s, card);
+                Slider(s, "Radius", 2, 100, () => cfg.CircleRadius, v => cfg.CircleRadius = v, "");
+                Slider(s, "Line thickness", 1, 10, () => cfg.CircleThickness, v => cfg.CircleThickness = v, "");
+                Slider(s, "Opacity", 0, 100, () => cfg.CircleOpacity, v => cfg.CircleOpacity = v, "%");
+            });
 
-            s = ElemPanel(page, 4, top, "OUTLINE");
-            Toggle(s, "Show outline", () => cfg.Outline, v => cfg.Outline = v);
-            Slider(s, "Thickness", 1, 6, () => cfg.OutlineThickness, v => cfg.OutlineThickness = v, "");
-            Slider(s, "Opacity", 0, 100, () => cfg.OutlineOpacity, v => cfg.OutlineOpacity = v, "%");
-            ColorPick(s, "Outline color", OutlineSwatches, () => cfg.OutlineColor, v => cfg.OutlineColor = v);
-            FinishElem(4, s);
+            BuildElemCard(page, 4, top, "OUTLINE", (s, card) =>
+            {
+                Toggle(s, "Show outline", () => cfg.Outline, v => cfg.Outline = v);
+                CardDivider(s, card);
+                Slider(s, "Thickness", 1, 6, () => cfg.OutlineThickness, v => cfg.OutlineThickness = v, "");
+                Slider(s, "Opacity", 0, 100, () => cfg.OutlineOpacity, v => cfg.OutlineOpacity = v, "%");
+                CardDivider(s, card);
+                ColorPick(s, "Outline color", OutlineSwatches, () => cfg.OutlineColor, v => cfg.OutlineColor = v);
+            });
 
-            s = ElemPanel(page, 5, top, "COLOR & EFFECTS");
-            ColorPick(s, "Main color", MainSwatches, () => cfg.MainColor, v => cfg.MainColor = v);
-            Toggle(s, "Rainbow mode (RGB)", () => cfg.Rainbow, v => cfg.Rainbow = v);
-            Slider(s, "Rainbow speed", 1, 20, () => cfg.RainbowSpeed, v => cfg.RainbowSpeed = v, "");
-            Slider(s, "Rotation", 0, 90, () => cfg.Rotation, v => cfg.Rotation = v, "°");
-            FinishElem(5, s);
+            BuildElemCard(page, 5, top, "COLOR & EFFECTS", (s, card) =>
+            {
+                ColorPick(s, "Main color", MainSwatches, () => cfg.MainColor, v => cfg.MainColor = v);
+                CardDivider(s, card);
+                Toggle(s, "Rainbow mode (RGB)", () => cfg.Rainbow, v => cfg.Rainbow = v);
+                Slider(s, "Rainbow speed", 1, 20, () => cfg.RainbowSpeed, v => cfg.RainbowSpeed = v, "");
+                CardDivider(s, card);
+                Slider(s, "Rotation", 0, 90, () => cfg.Rotation, v => cfg.Rotation = v, "°");
+            });
 
             SelectElem(0);
         }
 
-        Stacker ElemPanel(Panel page, int k, int top, string title)
+        void BuildElemCard(Panel page, int k, int top, string title, Action<Stacker, GroupCard> build)
         {
-            var p = new Panel { BackColor = T.Main, Visible = false };
-            p.SetBounds(D(26), top, D(ContentW), D(100));
-            page.Controls.Add(p);
-            elemPanels[k] = p;
-            var s = new Stacker(p, 0, 0, D(ContentW));
-            s.Add(new SectionLabel(title), D(22), D(8));
-            return s;
-        }
+            var host = new SurfacePanel(Surface.Main) { Visible = false };
+            host.SetBounds(D(26), top, D(ContentW), D(100));
+            page.Controls.Add(host);
+            elemPanels[k] = host;
 
-        void FinishElem(int k, Stacker s) { elemPanels[k].Height = s.Y + D(24); }
+            var outer = new Stacker(host, 0, 0, D(ContentW));
+            outer.Add(new SectionLabel(title), D(20), D(8));
+            AddCard(outer, build, D(20));
+            host.Height = outer.Y;
+        }
 
         void SelectElem(int k)
         {
@@ -823,80 +918,104 @@ namespace CrosshairOverlay
         void BuildSettingsPage(Panel content)
         {
             Panel page;
-            Stacker st = NewPage(content, "Settings", "Everything is saved automatically.", out page);
+            Stacker st = NewPage(content, "Settings", "Everything updates live and saves automatically.", out page);
             pages[PageSettings] = page;
 
             string[] monitors = new string[Screen.AllScreens.Length];
             for (int i = 0; i < monitors.Length; i++)
             {
                 Screen s = Screen.AllScreens[i];
-                monitors[i] = "Monitor " + (i + 1) + "  (" + s.Bounds.Width + "x" + s.Bounds.Height + ")" + (s.Primary ? "  Primary" : "");
+                monitors[i] = "Monitor " + (i + 1) + "  (" + s.Bounds.Width + "×" + s.Bounds.Height + ")" + (s.Primary ? " · Primary" : "");
             }
-            string[] keyNames = new string[HotkeyChoices.Length];
-            for (int i = 0; i < keyNames.Length; i++) keyNames[i] = HotkeyChoices[i].ToString();
 
             Section(st, "APPEARANCE");
-            Choice(st, "Theme", new[] { "Light  (white + orange)", "Dark  (black + teal)" }, () => cfg.LightTheme ? 0 : 1,
-                v => { cfg.LightTheme = v == 0; ApplyThemeNow(); });
-
-            Section(st, "DISPLAY");
-            Toggle(st, "Show crosshair", () => cfg.Visible, v => cfg.Visible = v);
-            Choice(st, "Monitor", monitors, () => cfg.Monitor, v => cfg.Monitor = v);
-
-            Section(st, "POSITION");
-            Slider(st, "Move left / right (X)", -300, 300, () => cfg.OffsetX, v => cfg.OffsetX = v, "");
-            Slider(st, "Move up / down (Y)", -300, 300, () => cfg.OffsetY, v => cfg.OffsetY = v, "");
-            st.Gap(D(4));
-            var center = st.Place(new ButtonX("Re-center", "", false), 0, D(160), D(38));
-            center.Click += delegate { cfg.OffsetX = 0; cfg.OffsetY = 0; RefreshControls(); Changed(); };
-            st.Gap(D(50));
-
-            Section(st, "HOTKEYS");
-            Choice(st, "Show / hide crosshair", keyNames, () => Array.IndexOf(HotkeyChoices, (Keys)cfg.ToggleKey),
-                v => { cfg.ToggleKey = (int)HotkeyChoices[v]; RegisterHotkeys(); });
-            Choice(st, "Open / hide this window", keyNames, () => Array.IndexOf(HotkeyChoices, (Keys)cfg.MenuKey),
-                v => { cfg.MenuKey = (int)HotkeyChoices[v]; RegisterHotkeys(); });
-
-            Section(st, "STARTUP");
-            Toggle(st, "Start with Windows (in the tray)", AppInfo.StartupEnabled, v =>
+            AddCard(st, (c, card) =>
             {
-                try { AppInfo.SetStartup(v, Application.ExecutablePath); }
-                catch (Exception ex) { SaveError("Changing startup", ex); }
-            });
+                Choice(c, "Theme", new[] { "Light · White & Orange", "Dark · Carbon & Teal" }, () => cfg.LightTheme ? 0 : 1,
+                    v => { cfg.LightTheme = v == 0; ApplyThemeNow(); });
+            }, D(12));
 
-            Section(st, "RESET & DATA");
-            var reset = st.Place(new ButtonX("Reset crosshair", "", false), 0, D(ContentW / 2 - 4), D(38));
-            reset.Click += delegate
+            Section(st, "DISPLAY & POSITION");
+            AddCard(st, (c, card) =>
             {
-                if (MessageBox.Show(this, "Reset the crosshair to the default look?", AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-                    ApplyProfile(new Settings());
-            };
-            var folder = st.Place(new ButtonX("Open data folder", "", false), D(ContentW / 2 + 4), D(ContentW / 2 - 4), D(38));
-            folder.Click += delegate { Directory.CreateDirectory(DataDir); Process.Start("explorer.exe", "\"" + DataDir + "\""); };
-            st.Gap(D(50));
+                Toggle(c, "Show crosshair overlay", () => cfg.Visible, v => cfg.Visible = v);
+                CardDivider(c, card);
+                Choice(c, "Target monitor", monitors, () => cfg.Monitor, v => cfg.Monitor = v);
+                CardDivider(c, card);
+                Slider(c, "Horizontal offset (X)", -300, 300, () => cfg.OffsetX, v => cfg.OffsetX = v, "");
+                Slider(c, "Vertical offset (Y)", -300, 300, () => cfg.OffsetY, v => cfg.OffsetY = v, "");
+                c.Gap(D(6));
+                var center = c.Place(new ButtonX("Re-center (0, 0)", IconKind.Recenter, false), D(4), D(168), D(36));
+                center.Click += delegate { cfg.OffsetX = 0; cfg.OffsetY = 0; RefreshControls(); Changed(); };
+                c.Gap(D(42));
+            }, D(12));
 
-            Section(st, "UPDATES");
-            var check = st.Place(new ButtonX("Check for updates", "", false), 0, D(200), D(38));
-            check.Click += delegate { CheckForUpdate(true); };
-            st.Gap(D(44));
-            updateStatus = st.Add(new TextLabel { Text = Updater.Enabled ? "Checks automatically when the app starts." : "Update source not set up yet." }, D(22), D(8));
+            Section(st, "HOTKEYS & STARTUP");
+            AddCard(st, (c, card) =>
+            {
+                Hotkey(c, "Show / hide crosshair", () => cfg.ToggleKey, vk =>
+                {
+                    if (vk == cfg.MenuKey) cfg.MenuKey = cfg.ToggleKey;
+                    cfg.ToggleKey = vk;
+                    RefreshControls();
+                    RegisterHotkeys();
+                });
+                Hotkey(c, "Open / hide window", () => cfg.MenuKey, vk =>
+                {
+                    if (vk == cfg.ToggleKey) cfg.ToggleKey = cfg.MenuKey;
+                    cfg.MenuKey = vk;
+                    RefreshControls();
+                    RegisterHotkeys();
+                });
+                CardDivider(c, card);
+                Toggle(c, "Start with Windows (minimized to tray)", AppInfo.StartupEnabled, v =>
+                {
+                    try { AppInfo.SetStartup(v, Application.ExecutablePath); }
+                    catch (Exception ex) { SaveError("Changing startup", ex); }
+                });
+            }, D(12));
+
+            Section(st, "DATA & UPDATES");
+            AddCard(st, (c, card) =>
+            {
+                int half = (c.W - D(10)) / 2;
+                c.Gap(D(4));
+                var reset = c.Place(new ButtonX("Reset crosshair", IconKind.Reset, false) { Danger = true }, 0, half, D(38));
+                reset.Click += delegate
+                {
+                    if (MessageBox.Show(this, "Reset the crosshair to the default look?", AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                    {
+                        selectedKey = null;
+                        selectedName = "Default";
+                        ApplyProfile(new Settings());
+                    }
+                };
+                var folder = c.Place(new ButtonX("Open data folder", IconKind.Folder, false), half + D(10), half, D(38));
+                folder.Click += delegate { Directory.CreateDirectory(DataDir); Process.Start("explorer.exe", "\"" + DataDir + "\""); };
+                c.Gap(D(46));
+
+                CardDivider(c, card);
+                c.Gap(D(4));
+                var check = c.Place(new ButtonX("Check for updates", IconKind.Update, false), 0, D(184), D(36));
+                check.Click += delegate { CheckForUpdate(true); };
+                updateStatus = c.Place(new TextLabel
+                {
+                    Text = Updater.Enabled ? "Auto-checks on startup (v" + AppInfo.Version + ")." : "Update source not configured."
+                }, D(196), c.W - D(196), D(36));
+                c.Gap(D(42));
+            }, D(12));
 
             Section(st, "HOW TO USE WITH VALORANT");
-            st.Add(new InfoBox
+            st.Add(new StepGuideCard(new[]
             {
-                Text = "1.  In Valorant, open Settings > Video > Display Mode and choose Windowed Fullscreen. In Fullscreen the game covers the crosshair.\n" +
-                       "2.  Turn off the in-game crosshair, or set its opacity to 0.\n" +
-                       "3.  Pick a crosshair in Library, or make your own in Editor.\n" +
-                       "4.  Close this window any time. The app keeps running in the tray."
-            }, D(150), D(8));
+                "In Valorant, open Settings → Video → Display Mode and select Windowed Fullscreen.",
+                "Turn off the in-game crosshair, or lower its opacity to 0.",
+                "Pick any pro preset in Library, or craft your own pixel-exact crosshair in Editor.",
+                "Close this window anytime — the overlay keeps running quietly in the system tray."
+            }), D(194), D(12));
 
             Section(st, "ABOUT");
-            st.Add(new InfoBox
-            {
-                Text = AppInfo.Name + "  version " + AppInfo.Version + "\n" +
-                       "Settings are stored in %APPDATA%\\CrosshairOverlay.\n" +
-                       "The app only draws on top of your screen. It never touches game files or memory."
-            }, D(96), D(8));
+            st.Add(new AboutCard(), D(112), D(8));
             EndPage(st);
         }
 
@@ -907,15 +1026,14 @@ namespace CrosshairOverlay
             var r = new ToggleRow(label) { Checked = get() };
             r.Changed = v => { set(v); Changed(); };
             refreshers.Add(() => r.Checked = get());
-            st.Add(r, D(40));
+            st.Add(r, D(38));
         }
 
         int EvenStep() { return cfg.EvenLock ? 2 : 1; }
 
-        // One switch shown under each thickness/size slider; all copies stay in sync through RefreshControls.
         void EvenToggle(Stacker s)
         {
-            Toggle(s, "Even sizes only (always centered)", () => cfg.EvenLock, v =>
+            Toggle(s, "Even sizes only (exact center)", () => cfg.EvenLock, v =>
             {
                 cfg.EvenLock = v;
                 if (v) MakeEven();
@@ -923,7 +1041,6 @@ namespace CrosshairOverlay
             });
         }
 
-        // turn odd sizes into the next even number (3 -> 4), so the crosshair is centred right away
         void MakeEven()
         {
             if (cfg.InnerThickness % 2 == 1) cfg.InnerThickness = Math.Min(20, cfg.InnerThickness + 1);
@@ -937,7 +1054,7 @@ namespace CrosshairOverlay
             r.Value = get();
             r.Changed = v => { set(v); Changed(); };
             refreshers.Add(() => r.Value = get());
-            st.Add(r, D(42));
+            st.Add(r, D(40));
             return r;
         }
 
@@ -947,7 +1064,30 @@ namespace CrosshairOverlay
             r.Index = get();
             r.Changed = v => { set(v); Changed(); };
             refreshers.Add(() => r.Index = get());
+            st.Add(r, D(42));
+        }
+
+        void Hotkey(Stacker st, string label, Func<int> get, Action<int> set)
+        {
+            var r = new HotkeyRow(label) { KeyCode = get() };
+            r.ListeningChanged = capturing => SetHotkeyCapture(capturing);
+            r.Changed = vk => { set(vk); Changed(); };
+            refreshers.Add(() => r.KeyCode = get());
             st.Add(r, D(44));
+        }
+
+        void SetHotkeyCapture(bool capturing)
+        {
+            if (!IsHandleCreated) return;
+            if (capturing)
+            {
+                Native.UnregisterHotKey(Handle, 1);
+                Native.UnregisterHotKey(Handle, 2);
+            }
+            else
+            {
+                RegisterHotkeys();
+            }
         }
 
         void ColorPick(Stacker st, string label, int[] swatches, Func<int> get, Action<int> set)
@@ -955,7 +1095,7 @@ namespace CrosshairOverlay
             var r = new ColorRow(label, swatches) { Value = get() };
             r.Changed = v => { set(v); Changed(); };
             refreshers.Add(() => r.Value = get());
-            st.Add(r, D(80));
+            st.Add(r, D(82));
         }
 
         void RefreshControls() { foreach (Action a in refreshers) a(); }
@@ -993,6 +1133,7 @@ namespace CrosshairOverlay
 
         void SelectPage(int i)
         {
+            HotkeyRow.CancelActive();
             for (int k = 0; k < pages.Length; k++)
             {
                 pages[k].Visible = k == i;
@@ -1010,6 +1151,8 @@ namespace CrosshairOverlay
             if (!applying && selectedKey != null)
             {
                 selectedKey = null;
+                selectedName = "Custom";
+                selectedCode = null;
                 libGrid.SelectedKey = savedGrid.SelectedKey = null;
                 libGrid.Invalidate();
                 savedGrid.Invalidate();
@@ -1022,6 +1165,7 @@ namespace CrosshairOverlay
         {
             preview.Invalidate();
             power.Invalidate();
+            if (themeSwitch != null) themeSwitch.Invalidate();
             bool[] on = { cfg.Inner, cfg.Outer, cfg.Dot, cfg.Circle, cfg.Outline, true };
             for (int i = 0; i < elemCards.Length; i++)
             {
@@ -1029,18 +1173,19 @@ namespace CrosshairOverlay
                 elemCards[i].Sub = i < 5 ? (on[i] ? "On" : "Off") : (cfg.Rainbow ? "Rainbow" : "#" + cfg.MainColor.ToString("X6"));
                 elemCards[i].Invalidate();
             }
-            string msg = KeyName(cfg.ToggleKey) + "  =  Show / hide crosshair\n" + KeyName(cfg.MenuKey) + "  =  Open / hide this window\n\n" +
-                         "Valorant: set Display Mode to Windowed Fullscreen.";
-            string parity = ParityWarning();
-            if (parity != null) msg = parity + "\n\n" + msg;
-            if (!cfg.Visible) msg = "Crosshair is hidden. Press " + KeyName(cfg.ToggleKey) + " to show it.\n\n" + msg;
-            if (hotkeyFail) msg += "\n\nNote: another app is using a hotkey. Pick a different key in Settings.";
-            hint.Text = msg;
+            if (shortcuts != null)
+            {
+                shortcuts.ToggleKey = KeyName(cfg.ToggleKey);
+                shortcuts.MenuKey = KeyName(cfg.MenuKey);
+                string warn = ParityWarning();
+                if (hotkeyFail) warn = "Hotkey conflict — pick another key in Settings.";
+                else if (warn == null && !cfg.Visible) warn = "Overlay hidden. Press " + KeyName(cfg.ToggleKey) + " to show it.";
+                shortcuts.WarningText = warn;
+                shortcuts.Invalidate();
+            }
             if (trayToggle != null) trayToggle.Checked = cfg.Visible;
         }
 
-        // Even sizes are centred on the line between pixels, odd sizes on a pixel, so mixing them
-        // puts parts half a pixel apart (the game does the same). Tell the user which values to change.
         string ParityWarning()
         {
             var parts = new List<string>();
@@ -1055,8 +1200,7 @@ namespace CrosshairOverlay
             if (cfg.Outer) add("outer", cfg.OuterThickness);
             if (cfg.Dot) add("dot", cfg.DotSize);
             if (!(hasOdd && hasEven)) return null;
-            return "Off-center by half a pixel: sizes mix odd and even (" + string.Join(", ", parts.ToArray()) +
-                   "). Use all even (exact center) or all odd.";
+            return "Mixed odd & even (" + string.Join(", ", parts.ToArray()) + ") — use all even for exact center.";
         }
 
         void OnDisplayChanged(object sender, EventArgs e) { UpdateOverlay(true); }
@@ -1065,7 +1209,6 @@ namespace CrosshairOverlay
         {
             slowTicks++;
             UpdateOverlay(false);
-            // entering the game with the crosshair switched off: say so once per run
             if (!cfg.Visible && !hiddenNoticeShown && slowTicks % 4 == 0 && IsGameForeground() && tray != null)
             {
                 hiddenNoticeShown = true;
@@ -1091,8 +1234,6 @@ namespace CrosshairOverlay
             IntPtr h = Native.GetForegroundWindow();
             uint pid;
             Native.GetWindowThreadProcessId(h, out pid);
-            // 1) the game's window: Unreal Engine window class with "VALORANT" in the title.
-            //    This only reads the window itself, so the anti-cheat can't block it. Cheap, so checked every time.
             var cls = new StringBuilder(64);
             var title = new StringBuilder(128);
             Native.GetClassName(h, cls, cls.Capacity);
@@ -1100,7 +1241,6 @@ namespace CrosshairOverlay
             if (cls.ToString() == "UnrealWindow" && title.ToString().IndexOf("VALORANT", StringComparison.OrdinalIgnoreCase) >= 0)
                 return true;
 
-            // 2) fallback: the process name, read from the system process list (cached per process)
             if (pid == lastPid) return lastIsGame;
             lastPid = pid;
             lastIsGame = false;
@@ -1122,7 +1262,6 @@ namespace CrosshairOverlay
         void UpdateOverlay(bool force)
         {
             if (overlay == null) return;
-            // shown whenever it is switched on, on top of any game or window
             bool show = cfg.Visible;
             if (!show)
             {
@@ -1158,7 +1297,7 @@ namespace CrosshairOverlay
             }
         }
 
-        static string KeyName(int k) { return ((Keys)k).ToString(); }
+        static string KeyName(int k) { return T.KeyLabel(k); }
 
         void RegisterHotkeys()
         {
@@ -1169,7 +1308,7 @@ namespace CrosshairOverlay
             bool ok1 = Native.RegisterHotKey(Handle, 1, MOD_NOREPEAT, (uint)cfg.ToggleKey);
             bool ok2 = cfg.MenuKey == cfg.ToggleKey || Native.RegisterHotKey(Handle, 2, MOD_NOREPEAT, (uint)cfg.MenuKey);
             hotkeyFail = !(ok1 && ok2);
-            if (hint != null) UpdateUi();
+            if (shortcuts != null) UpdateUi();
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -1181,7 +1320,6 @@ namespace CrosshairOverlay
 
         static readonly int ShowMsg = (int)Native.RegisterWindowMessage(AppInfo.ShowMessageName);
 
-        // Started with --tray (at Windows startup): create the window (needed for hotkeys) but keep it hidden.
         public bool StartHidden;
         protected override void SetVisibleCore(bool value)
         {
@@ -1287,75 +1425,157 @@ namespace CrosshairOverlay
             Changed();
         }
 
-        // name, description, Thai name from the earlier version (so old likes still match), settings
-        static Preset P(string name, string desc, string oldThaiName, Settings s)
+        static Preset MakePreset(string name, string desc, string tag, string badge, int badgeRgb, Settings s)
         {
-            var p = new Preset(name, desc, s);
-            p.LegacyKey = "app:" + oldThaiName;
+            var p = new Preset(name, desc, s)
+            {
+                Key = tag + ":" + name.ToLowerInvariant().Replace(' ', '-'),
+                Tags = new[] { tag },
+                Badge = badge,
+                BadgeRgb = badgeRgb
+            };
             return p;
         }
 
         static List<Preset> Presets()
         {
             var l = new List<Preset>();
-            l.Add(P("Default", "Classic Valorant style", "ค่าเริ่มต้น", new Settings()));
+            Settings a;
 
-            var a = new Settings(); a.Inner = false; a.Outer = false; a.Dot = true; a.DotSize = 2; a.MainColor = 0xFFFFFF; a.OutlineOpacity = 100;
-            l.Add(P("Small Dot", "Small white dot, black outline", "จุดเล็ก", a));
+            // ---- Studio Originals (16 handcrafted Crosshair Overlay exclusives) ----
+            a = new Settings(); a.Outer = false; a.InnerLength = 4; a.InnerThickness = 2; a.InnerGap = 2; a.InnerOpacity = 100; a.Dot = true; a.DotSize = 2; a.MainColor = 0x00FFFF; a.OutlineOpacity = 85;
+            l.Add(MakePreset("Neon Pulse", "Crisp cyan cross + dot", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Inner = false; a.Outer = false; a.Dot = true; a.DotRound = true; a.DotSize = 6; a.MainColor = 0x00FFFF; a.OutlineOpacity = 80;
-            l.Add(P("Round Dot", "Big cyan round dot", "จุดกลม", a));
+            a = new Settings(); a.Outer = false; a.InnerLength = 5; a.InnerThickness = 2; a.InnerGap = 3; a.InnerOpacity = 100; a.MainColor = 0xFF6B00; a.OutlineThickness = 1; a.OutlineOpacity = 95;
+            l.Add(MakePreset("Ember Core", "Signature studio orange", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.InnerLength = 4; a.InnerGap = 2; a.InnerOpacity = 100; a.OutlineOpacity = 100;
-            l.Add(P("Small Cross", "Small and sharp", "กากบาทเล็ก", a));
+            a = new Settings(); a.Inner = false; a.Outer = false; a.Dot = true; a.DotSize = 2; a.MainColor = 0xFFFFFF; a.OutlineThickness = 1; a.OutlineOpacity = 100;
+            l.Add(MakePreset("Arctic Dot", "Razor white 2px dot", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.InnerLength = 4; a.InnerGap = 0; a.InnerOpacity = 100; a.MainColor = 0x00FFFF;
-            l.Add(P("Tight Plus", "No gap in the middle", "บวกชิด", a));
+            a = new Settings(); a.Outer = false; a.InnerLength = 6; a.InnerThickness = 2; a.InnerGap = 4; a.InnerOpacity = 95; a.MainColor = 0x2DD4BF; a.OutlineOpacity = 70;
+            l.Add(MakePreset("Mint Whisper", "Clean studio teal cross", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.TStyle = true; a.InnerLength = 5; a.InnerOpacity = 100; a.Dot = true; a.DotSize = 2;
-            l.Add(P("T-Style", "No top line", "T-Style", a));
+            a = new Settings(); a.Inner = false; a.Outer = false; a.Circle = true; a.CircleRadius = 9; a.CircleThickness = 1; a.Dot = true; a.DotSize = 2; a.MainColor = 0x00FFFF; a.OutlineOpacity = 75;
+            l.Add(MakePreset("Cyber Halo", "Precision ring + dot", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Inner = false; a.Outer = false; a.Circle = true; a.CircleRadius = 10; a.Dot = true; a.DotSize = 2; a.MainColor = 0xFFFF00;
-            l.Add(P("Circle + Dot", "Good for shotguns", "วงกลม + จุด", a));
+            a = new Settings(); a.Outer = false; a.TStyle = true; a.InnerLength = 5; a.InnerThickness = 2; a.InnerGap = 2; a.InnerOpacity = 100; a.Dot = true; a.DotSize = 2; a.MainColor = 0xFFFFFF; a.OutlineOpacity = 90;
+            l.Add(MakePreset("Valkyrie T", "Open-top T-Style + dot", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.Rotation = 45; a.InnerLength = 6; a.InnerGap = 4; a.InnerOpacity = 100; a.MainColor = 0xFF00FF;
-            l.Add(P("X Cross", "Rotated 45°", "กากบาท X", a));
+            a = new Settings(); a.Outer = false; a.InnerLength = 3; a.InnerThickness = 2; a.InnerGap = 2; a.InnerOpacity = 100; a.MainColor = 0xFF2E4C; a.OutlineOpacity = 100;
+            l.Add(MakePreset("Crimson Tap", "Vivid red headshot micro", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.InnerLength = 12; a.InnerThickness = 1; a.InnerGap = 5; a.InnerOpacity = 100; a.Dot = true; a.DotSize = 1;
-            l.Add(P("Long Thin", "Thin lines, wide gap", "เส้นยาวบาง", a));
+            a = new Settings(); a.Outer = false; a.Rainbow = true; a.RainbowSpeed = 6; a.InnerLength = 5; a.InnerThickness = 2; a.InnerGap = 3; a.InnerOpacity = 100; a.Dot = true; a.DotSize = 2; a.MainColor = 0xFF00FF; a.OutlineOpacity = 90;
+            l.Add(MakePreset("Prism RGB", "Live rainbow color flow", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.InnerLength = 2; a.InnerGap = 1; a.InnerOpacity = 100; a.MainColor = 0xDFFF00; a.OutlineOpacity = 100;
-            l.Add(P("Precise", "Tiny, for head taps", "แม่นยำ", a));
+            a = new Settings(); a.InnerLength = 4; a.InnerThickness = 2; a.InnerGap = 2; a.InnerOpacity = 100; a.OuterLength = 3; a.OuterThickness = 2; a.OuterGap = 11; a.OuterOpacity = 65; a.MainColor = 0x7FFF00; a.OutlineOpacity = 70;
+            l.Add(MakePreset("Double Vision", "Dual-tier recoil guide", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.InnerLength = 20; a.InnerThickness = 1; a.InnerGap = 8; a.InnerOpacity = 100; a.Dot = true; a.DotSize = 2; a.MainColor = 0xFF0000; a.OutlineOpacity = 80;
-            l.Add(P("Sniper", "Long lines + center dot", "สไนเปอร์", a));
+            a = new Settings(); a.Outer = false; a.InnerLength = 2; a.InnerThickness = 4; a.InnerGap = 2; a.InnerOpacity = 95; a.MainColor = 0xFFFFFF; a.OutlineThickness = 1; a.OutlineOpacity = 100;
+            l.Add(MakePreset("Ghost Frame", "Hollow aim box", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.Circle = true; a.CircleRadius = 24; a.CircleOpacity = 70; a.InnerLength = 3; a.InnerThickness = 1; a.InnerGap = 2; a.InnerOpacity = 100; a.MainColor = 0x00FFFF;
-            l.Add(P("Wide Circle", "Big circle + small cross", "วงกว้าง", a));
+            a = new Settings(); a.Outer = false; a.InnerLength = 5; a.InnerThickness = 2; a.InnerGap = 2; a.InnerOpacity = 100; a.MainColor = 0xFACC15; a.OutlineOpacity = 95;
+            l.Add(MakePreset("Solar Flare", "High-visibility gold", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.InnerLength = 3; a.InnerThickness = 4; a.InnerGap = 3; a.InnerOpacity = 100; a.MainColor = 0xFF8000;
-            l.Add(P("Thick Block", "Short, thick, easy to see", "บล็อกหนา", a));
+            a = new Settings(); a.Outer = false; a.Rotation = 45; a.InnerLength = 5; a.InnerThickness = 2; a.InnerGap = 3; a.InnerOpacity = 100; a.MainColor = 0xE879F9; a.OutlineOpacity = 90;
+            l.Add(MakePreset("Shadow Blade", "Sleek 45° magenta X", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.InnerLength = 4; a.InnerOpacity = 100; a.OuterLength = 4; a.OuterGap = 12; a.OuterOpacity = 100; a.MainColor = 0x7FFF00;
-            l.Add(P("Double", "Inner + outer lines", "สองชั้น", a));
+            a = new Settings(); a.Outer = false; a.InnerLength = 16; a.InnerThickness = 1; a.InnerGap = 6; a.InnerOpacity = 95; a.Dot = true; a.DotSize = 2; a.MainColor = 0xFF3B30; a.OutlineOpacity = 80;
+            l.Add(MakePreset("Sniper Horizon", "Long-range thin guide", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.Rainbow = true; a.InnerLength = 5; a.InnerOpacity = 100; a.Dot = true; a.DotSize = 2; a.MainColor = 0xFF00FF;
-            l.Add(P("Rainbow", "Cycles through colors", "สีรุ้ง", a));
+            a = new Settings(); a.Outer = false; a.Circle = true; a.CircleRadius = 20; a.CircleThickness = 1; a.CircleOpacity = 75; a.InnerLength = 3; a.InnerThickness = 1; a.InnerGap = 2; a.InnerOpacity = 100; a.MainColor = 0x38BDF8;
+            l.Add(MakePreset("Orbital Ring", "Wide cyan halo + cross", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.InnerLength = 5; a.InnerOpacity = 100; a.MainColor = 0xFFFFFF; a.OutlineThickness = 2; a.OutlineOpacity = 100;
-            l.Add(P("Heavy Outline", "White with a thick outline", "ขอบหนา", a));
+            a = new Settings(); a.Outer = false; a.InnerLength = 3; a.InnerThickness = 4; a.InnerGap = 3; a.InnerOpacity = 100; a.MainColor = 0x3B82F6; a.OutlineOpacity = 90;
+            l.Add(MakePreset("Cobalt Block", "Bold electric-blue sight", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.Circle = true; a.CircleRadius = 12; a.Rotation = 45; a.InnerLength = 5; a.InnerGap = 4; a.InnerOpacity = 100;
-            l.Add(P("Circle X", "Circle + tilted cross", "วง X", a));
+            a = new Settings(); a.Outer = false; a.Outline = false; a.InnerLength = 3; a.InnerThickness = 1; a.InnerGap = 2; a.InnerOpacity = 100; a.MainColor = 0xFFFFFF;
+            l.Add(MakePreset("Pure Minimal", "1px featherweight cross", "original", "ORIGINAL", 0xea580c, a));
 
-            a = new Settings(); a.Outer = false; a.Outline = false; a.InnerLength = 3; a.InnerThickness = 1; a.InnerGap = 3; a.InnerOpacity = 100; a.MainColor = 0xFFFFFF;
-            l.Add(P("Minimal", "Thin lines, no outline", "มินิมอล", a));
+            // ---- Aim Styles (12 practical playstyle archetypes) ----
+            a = new Settings(); a.Outer = false; a.InnerLength = 2; a.InnerThickness = 2; a.InnerGap = 1; a.InnerOpacity = 100; a.MainColor = 0xDFFF00; a.OutlineOpacity = 100;
+            l.Add(MakePreset("Headtap Micro", "Ultra-tiny 1-tap sight", "style", "STYLE", 0x0284c7, a));
+
+            a = new Settings(); a.Outer = false; a.InnerLength = 4; a.InnerThickness = 2; a.InnerGap = 2; a.InnerOpacity = 100; a.MainColor = 0x00FF00; a.OutlineOpacity = 80;
+            l.Add(MakePreset("Classic 1-4-2-2", "Balanced all-rounder", "style", "STYLE", 0x0284c7, a));
+
+            a = new Settings(); a.Outer = false; a.InnerLength = 4; a.InnerThickness = 2; a.InnerGap = 0; a.InnerOpacity = 100; a.MainColor = 0x00FFFF; a.OutlineOpacity = 80;
+            l.Add(MakePreset("Tight Plus", "Zero center gap", "style", "STYLE", 0x0284c7, a));
+
+            a = new Settings(); a.Outer = false; a.InnerLength = 5; a.InnerThickness = 2; a.InnerGap = 2; a.InnerOpacity = 100; a.MainColor = 0xFFFFFF; a.OutlineThickness = 2; a.OutlineOpacity = 100;
+            l.Add(MakePreset("Heavy Outline", "High-contrast 2px border", "style", "STYLE", 0x0284c7, a));
+
+            a = new Settings(); a.Inner = false; a.Outer = false; a.Dot = true; a.DotRound = true; a.DotSize = 6; a.MainColor = 0x00FFFF; a.OutlineOpacity = 85;
+            l.Add(MakePreset("Soft Round Dot", "Smooth tracking orb", "style", "STYLE", 0x0284c7, a));
+
+            a = new Settings(); a.Outer = false; a.InnerLength = 5; a.InnerThickness = 2; a.InnerGap = 6; a.InnerOpacity = 100; a.MainColor = 0x00FF00; a.OutlineOpacity = 85;
+            l.Add(MakePreset("Wide Gap Cross", "Unobstructed center", "style", "STYLE", 0x0284c7, a));
+
+            a = new Settings(); a.Outer = false; a.InnerLength = 1; a.InnerThickness = 6; a.InnerGap = 3; a.InnerOpacity = 100; a.MainColor = 0xFFFFFF; a.OutlineOpacity = 100;
+            l.Add(MakePreset("Hollow Square", "Frame the enemy head", "style", "STYLE", 0x0284c7, a));
+
+            a = new Settings(); a.Outer = false; a.InnerLength = 10; a.InnerThickness = 1; a.InnerGap = 4; a.InnerOpacity = 100; a.Dot = true; a.DotSize = 1; a.MainColor = 0xFFFFFF; a.OutlineOpacity = 65;
+            l.Add(MakePreset("Thin Precision", "1px lines + pinpoint", "style", "STYLE", 0x0284c7, a));
+
+            a = new Settings(); a.Outer = false; a.InnerLength = 4; a.InnerThickness = 3; a.InnerGap = 2; a.InnerOpacity = 100; a.MainColor = 0x7FFF00; a.OutlineOpacity = 100;
+            l.Add(MakePreset("High-Vis Lime", "Bright electric green", "style", "STYLE", 0x0284c7, a));
+
+            a = new Settings(); a.Outer = false; a.InnerSplit = true; a.InnerLength = 6; a.InnerLengthV = 2; a.InnerThickness = 2; a.InnerGap = 2; a.InnerOpacity = 100; a.MainColor = 0x00FFFF; a.OutlineOpacity = 90;
+            l.Add(MakePreset("Head-Level Bar", "Wide horizontal align", "style", "STYLE", 0x0284c7, a));
+
+            a = new Settings(); a.Inner = false; a.Outer = false; a.Circle = true; a.CircleRadius = 12; a.CircleThickness = 2; a.Dot = true; a.DotSize = 2; a.MainColor = 0xFFFF00; a.OutlineOpacity = 70;
+            l.Add(MakePreset("Shotgun Circle", "Spread guide ring", "style", "STYLE", 0x0284c7, a));
+
+            a = new Settings(); a.Outer = false; a.Outline = false; a.InnerLength = 5; a.InnerThickness = 2; a.InnerGap = 2; a.InnerOpacity = 55; a.MainColor = 0xFFFFFF;
+            l.Add(MakePreset("Low-Opacity Ghost", "Subtle 55% fade", "style", "STYLE", 0x0284c7, a));
+
+            // ---- Fun & Meme (14 original creative & troll crosshairs) ----
+            a = new Settings(); a.Rotation = 45; a.InnerLength = 7; a.InnerThickness = 2; a.InnerGap = 2; a.InnerOpacity = 100; a.OuterLength = 2; a.OuterThickness = 6; a.OuterGap = 3; a.OuterOpacity = 100; a.Dot = true; a.DotSize = 2; a.MainColor = 0xA855F7; a.OutlineOpacity = 100;
+            l.Add(MakePreset("Ninja Shuriken", "45° throwing star", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.Outer = false; a.InnerLength = 22; a.InnerThickness = 6; a.InnerGap = 0; a.InnerOpacity = 95; a.MainColor = 0x00FF00; a.OutlineThickness = 2; a.OutlineOpacity = 100;
+            l.Add(MakePreset("Giant Plus", "Massive neon plus", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.Inner = false; a.Outer = false; a.Circle = true; a.CircleRadius = 11; a.CircleThickness = 5; a.CircleOpacity = 100; a.MainColor = 0xFF3EA5; a.OutlineThickness = 2; a.OutlineOpacity = 95;
+            l.Add(MakePreset("Neon Donut", "Glazed hot-pink ring", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.Outer = false; a.Circle = true; a.CircleRadius = 22; a.CircleThickness = 2; a.CircleOpacity = 90; a.InnerLength = 26; a.InnerThickness = 1; a.InnerGap = 2; a.InnerOpacity = 95; a.Dot = true; a.DotSize = 2; a.MainColor = 0xFF0000; a.OutlineOpacity = 70;
+            l.Add(MakePreset("Laser Scope", "Full tactical scope", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.InnerLength = 4; a.InnerThickness = 4; a.InnerGap = 3; a.InnerOpacity = 100; a.OuterLength = 2; a.OuterThickness = 6; a.OuterGap = 5; a.OuterOpacity = 85; a.Dot = true; a.DotSize = 4; a.DotRound = true; a.MainColor = 0xF9A8D4; a.OutlineOpacity = 75;
+            l.Add(MakePreset("Sakura Bloom", "Pastel flower petals", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.Outer = false; a.Rainbow = true; a.RainbowSpeed = 12; a.Circle = true; a.CircleRadius = 14; a.CircleThickness = 2; a.Rotation = 45; a.InnerLength = 6; a.InnerThickness = 2; a.InnerGap = 3; a.InnerOpacity = 100; a.MainColor = 0xFF00FF; a.OutlineOpacity = 85;
+            l.Add(MakePreset("RGB Party", "Fast rainbow disco ring", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.Outer = false; a.InnerLength = 4; a.InnerThickness = 6; a.InnerGap = 2; a.InnerOpacity = 100; a.Dot = true; a.DotSize = 4; a.MainColor = 0xFACC15; a.OutlineThickness = 3; a.OutlineOpacity = 100;
+            l.Add(MakePreset("Bumblebee", "Chunky yellow-black", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.Inner = false; a.Outer = false; a.Circle = true; a.CircleRadius = 28; a.CircleThickness = 2; a.CircleOpacity = 85; a.Dot = true; a.DotSize = 4; a.DotRound = true; a.MainColor = 0x22D3EE; a.OutlineOpacity = 80;
+            l.Add(MakePreset("Radar Dish", "Giant cyan radar sweep", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.Outer = false; a.Rotation = 45; a.InnerLength = 2; a.InnerThickness = 6; a.InnerGap = 3; a.InnerOpacity = 100; a.Dot = true; a.DotSize = 4; a.MainColor = 0x38BDF8; a.OutlineOpacity = 95;
+            l.Add(MakePreset("Pixel Diamond", "Sparkling cyan gem", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.Outer = false; a.InnerSplit = true; a.InnerLength = 12; a.InnerLengthV = 0; a.InnerThickness = 2; a.InnerGap = 5; a.InnerOpacity = 100; a.Dot = true; a.DotSize = 4; a.DotRound = true; a.MainColor = 0xFB7185; a.OutlineOpacity = 90;
+            l.Add(MakePreset("Cat Whiskers", "Pink whiskers + nose", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.Outer = false; a.Circle = true; a.CircleRadius = 15; a.CircleThickness = 2; a.InnerLength = 5; a.InnerThickness = 2; a.InnerGap = 4; a.InnerOpacity = 100; a.Dot = true; a.DotSize = 4; a.DotRound = true; a.MainColor = 0xF97316; a.OutlineOpacity = 95;
+            l.Add(MakePreset("Boss Target", "Triple-layer bullseye", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.Inner = false; a.Outer = false; a.Dot = true; a.DotSize = 10; a.MainColor = 0xFB923C; a.OutlineThickness = 2; a.OutlineOpacity = 100;
+            l.Add(MakePreset("Chonky Cube", "Giant 10px orange block", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.Outer = false; a.Rotation = 45; a.InnerLength = 18; a.InnerThickness = 4; a.InnerGap = 3; a.InnerOpacity = 95; a.MainColor = 0x84CC16; a.OutlineThickness = 2; a.OutlineOpacity = 90;
+            l.Add(MakePreset("X-Factor", "Huge tilted neon X", "fun", "FUN", 0xec4899, a));
+
+            a = new Settings(); a.InnerSplit = true; a.InnerLength = 16; a.InnerLengthV = 2; a.InnerThickness = 2; a.InnerGap = 4; a.InnerOpacity = 100; a.OuterSplit = true; a.OuterLength = 6; a.OuterLengthV = 0; a.OuterThickness = 4; a.OuterGap = 14; a.OuterOpacity = 85; a.Dot = true; a.DotSize = 4; a.DotRound = true; a.MainColor = 0x34D399; a.OutlineOpacity = 90;
+            l.Add(MakePreset("UFO Saucer", "Wide alien beam sight", "fun", "FUN", 0xec4899, a));
+
             return l;
         }
 
         static Icon MakeIcon()
         {
-            // the multi-size app icon (built from Logo.cs by build.ps1) is embedded as "app.ico"
             try
             {
                 using (Stream s = typeof(MainForm).Assembly.GetManifestResourceStream("app.ico"))
@@ -1377,7 +1597,6 @@ namespace CrosshairOverlay
             {
                 if (!created)
                 {
-                    // already running (maybe hidden in the tray): ask that copy to show its window
                     if (!tray) Native.PostMessage(new IntPtr(0xFFFF), Native.RegisterWindowMessage(AppInfo.ShowMessageName), IntPtr.Zero, IntPtr.Zero);
                     return;
                 }
