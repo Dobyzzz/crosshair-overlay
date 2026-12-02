@@ -61,6 +61,8 @@ namespace CrosshairOverlay
         public bool EvenLock = true;
         // app look: true = white + orange, false = dark + teal
         public bool LightTheme = true;
+        // background behind crosshair previews and cards: 0 dark, 1 light, 2 game wall
+        public int ViewBg = 2;
         public int OuterLengthV = 2;
         // circle
         public bool Circle = false;

@@ -47,7 +47,7 @@ The value must match the one on the release page. You can also upload the file t
 
 | Version | SHA-256 of `CrosshairOverlay-Setup.exe` |
 |---|---|
-| 1.2.1 | `7b4ca4d657532b68c4d3572b51278127613d2bc587ef53ac8e9479779d445387` |
+| 1.2.1 | `9200e77c91196195522a1897af49bd3e9906db02a56ed8a658002eb14fe69b44` |
 | 1.2.0 | `6ef3ae51567ca577fd39c3581c16dbb0c18f911d2af9e3f8e1385b462599664a` |
 | 1.1.0 | `e5d9655e829a8972821c50a4199ad048a3c0b2e1f0c3d470a71f91eddf69567e` |
 

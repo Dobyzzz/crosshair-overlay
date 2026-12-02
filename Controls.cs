@@ -22,7 +22,7 @@ namespace CrosshairOverlay
         public static Color Side, Main, Card, CardHi, Border, Text, Dim, Accent, AccentHi, AccentText, Danger, Thumb;
         // Field: small input surfaces (sliders' +/- and value boxes, text boxes, info boxes)
         // HoverBorder: card outline on hover; Knob*: slider handle; Ring: selected colour swatch; HoverText: row text on hover
-        public static Color Field, HoverBorder, Knob, KnobBorder, Ring, HoverText;
+        public static Color Field, FieldBorder, HoverBorder, Knob, KnobBorder, Ring, HoverText;
         public static bool DarkTitleBar;
         public static int CaptionBgr;            // title bar colour as COLORREF (0x00BBGGRR)
         public static string ScrollTheme;        // visual style for scroll bars
@@ -32,10 +32,11 @@ namespace CrosshairOverlay
             Danger = Rgb(0xef4444);
             if (Light)
             {
-                Side = Rgb(0xffffff); Main = Rgb(0xf4f5f7); Card = Rgb(0xffffff); CardHi = Rgb(0xfff3ea);
-                Border = Rgb(0xe3e6eb); Text = Rgb(0x1d2129); Dim = Rgb(0x6b7280);
-                Accent = Rgb(0xf97316); AccentHi = Rgb(0xfb8a3c); AccentText = Rgb(0xffffff);
-                Thumb = Rgb(0x1c1f26); Field = Rgb(0xf1f3f6); HoverBorder = Rgb(0xf9b98a);
+                // grey page, white panels and cards with clear outlines, darker text, deeper orange
+                Side = Rgb(0xffffff); Main = Rgb(0xe8ebf0); Card = Rgb(0xffffff); CardHi = Rgb(0xffedd5);
+                Border = Rgb(0xcfd5de); Text = Rgb(0x111827); Dim = Rgb(0x4b5563);
+                Accent = Rgb(0xea580c); AccentHi = Rgb(0xf97316); AccentText = Rgb(0xffffff);
+                Thumb = Rgb(0x1c1f26); Field = Rgb(0xffffff); FieldBorder = Border; HoverBorder = Rgb(0xfb923c);
                 Knob = Rgb(0xffffff); KnobBorder = Accent; Ring = Text; HoverText = Rgb(0x000000);
                 DarkTitleBar = false; CaptionBgr = 0xffffff; ScrollTheme = "Explorer";
             }
@@ -44,7 +45,7 @@ namespace CrosshairOverlay
                 Side = Rgb(0x111318); Main = Rgb(0x171a20); Card = Rgb(0x1f232b); CardHi = Rgb(0x2a2f3a);
                 Border = Rgb(0x323844); Text = Rgb(0xe8eaef); Dim = Rgb(0x8b93a1);
                 Accent = Rgb(0x2dd4bf); AccentHi = Rgb(0x5eead4); AccentText = Rgb(0x04211e);
-                Thumb = Rgb(0x0d0f13); Field = Card; HoverBorder = Rgb(0x3d4452);
+                Thumb = Rgb(0x0d0f13); Field = Card; FieldBorder = Color.Empty; HoverBorder = Rgb(0x3d4452);
                 Knob = Color.White; KnobBorder = Color.Empty; Ring = Color.White; HoverText = Color.White;
                 DarkTitleBar = true; CaptionBgr = 0x181311; ScrollTheme = "DarkMode_Explorer";
             }
@@ -135,6 +136,94 @@ namespace CrosshairOverlay
         public static void Stroke(Graphics g, RectangleF r, float rad, Color c, float w)
         {
             using (GraphicsPath p = Round(r, rad)) using (var pen = new Pen(c, w)) g.DrawPath(pen, p);
+        }
+
+        // input-like surface (value boxes, +/- buttons, dropdowns): outlined in the white theme
+        public static void FillField(Graphics g, RectangleF r, float rad, Color c)
+        {
+            Fill(g, r, rad, c);
+            if (FieldBorder != Color.Empty)
+                Stroke(g, new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), rad, FieldBorder, 1);
+        }
+
+        // ---- backgrounds behind crosshair previews: 0 = dark, 1 = light, 2 = game wall ----
+        static Bitmap wall;
+
+        // a plaster-like wall texture in mid tones, so both light and dark crosshairs stay visible
+        static Bitmap Wall()
+        {
+            if (wall != null) return wall;
+            const int n = 320;
+            var rnd = new Random(1234);
+            // smooth "value noise" at two scales (soft cloudy plaster) + fine grain
+            Func<int, float[,]> grid = cells =>
+            {
+                var gr = new float[cells + 2, cells + 2];
+                for (int y = 0; y < cells + 2; y++) for (int x = 0; x < cells + 2; x++) gr[x, y] = (float)rnd.NextDouble();
+                return gr;
+            };
+            float[,] big = grid(5), mid = grid(14);
+            Func<float[,], int, float, float, float> sample = (gr, cells, fx, fy) =>
+            {
+                float gx = fx * cells, gy = fy * cells;
+                int x0 = (int)gx, y0 = (int)gy;
+                float tx = gx - x0, ty = gy - y0;
+                tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty); // smoothstep
+                float a = gr[x0, y0] + (gr[x0 + 1, y0] - gr[x0, y0]) * tx;
+                float c = gr[x0, y0 + 1] + (gr[x0 + 1, y0 + 1] - gr[x0, y0 + 1]) * tx;
+                return a + (c - a) * ty;
+            };
+            var px = new int[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float fx = x / (float)n, fy = y / (float)n;
+                    float v = (sample(big, 5, fx, fy) - 0.5f) * 26 + (sample(mid, 14, fx, fy) - 0.5f) * 12 + (float)(rnd.NextDouble() - 0.5) * 9;
+                    float shade = 1f - fy * 0.10f; // slightly darker towards the bottom
+                    int r = (int)((196 + v) * shade), gch = (int)((180 + v) * shade), bch = (int)((156 + v) * shade);
+                    r = Math.Max(0, Math.Min(255, r)); gch = Math.Max(0, Math.Min(255, gch)); bch = Math.Max(0, Math.Min(255, bch));
+                    px[y * n + x] = (255 << 24) | (r << 16) | (gch << 8) | bch;
+                }
+            var b = new Bitmap(n, n, PixelFormat.Format32bppArgb);
+            BitmapData d = b.LockBits(new Rectangle(0, 0, n, n), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+            Marshal.Copy(px, 0, d.Scan0, px.Length);
+            b.UnlockBits(d);
+            wall = b;
+            return wall;
+        }
+
+        public static void PaintBackdrop(Graphics g, Rectangle r, int mode)
+        {
+            if (mode == 1)
+            {
+                using (var b = new LinearGradientBrush(r, Rgb(0xe9ecf0), Rgb(0xb8bfc9), 90f)) g.FillRectangle(b, r);
+            }
+            else if (mode == 2)
+            {
+                InterpolationMode im = g.InterpolationMode;
+                g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                Bitmap w = Wall();
+                // keep the texture at its own scale (crop instead of stretching), so cards and preview match
+                int sw = Math.Min(w.Width, r.Width), sh = Math.Min(w.Height, r.Height);
+                g.DrawImage(w, r, new Rectangle((w.Width - sw) / 2, (w.Height - sh) / 2, sw, sh), GraphicsUnit.Pixel);
+                g.InterpolationMode = im;
+            }
+            else
+            {
+                using (var b = new LinearGradientBrush(r, Rgb(0x222731), Rgb(0x0c0e12), 90f)) g.FillRectangle(b, r);
+            }
+        }
+
+        // fill a rounded preview area with the chosen backdrop
+        public static void PaintBackdrop(Graphics g, Rectangle r, int mode, float radius)
+        {
+            using (GraphicsPath p = Round(r, radius))
+            {
+                Region old = g.Clip;
+                g.SetClip(p, CombineMode.Intersect);
+                PaintBackdrop(g, r, mode);
+                g.Clip = old;
+            }
         }
 
         public const TextFormatFlags L = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
@@ -259,7 +348,7 @@ namespace CrosshairOverlay
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = Prep(e);
-            T.Fill(g, new RectangleF(0, 0, Width - 1, Height - 1), T.D(10), T.Field);
+            T.FillField(g, new RectangleF(0, 0, Width, Height), T.D(10), T.Field);
             int p = T.D(14);
             TextRenderer.DrawText(g, Text, T.Body, new Rectangle(p, p, Width - 2 * p, Height - 2 * p), T.Dim,
                 TextFormatFlags.WordBreak | TextFormatFlags.Left | TextFormatFlags.Top);
@@ -426,14 +515,14 @@ namespace CrosshairOverlay
                 using (var b = new SolidBrush(Color.FromArgb(55, T.Accent))) g.FillEllipse(b, kx - kr - T.D(5), Cy - kr - T.D(5), 2 * kr + T.D(10), 2 * kr + T.D(10));
             using (var b = new SolidBrush(T.Knob)) g.FillEllipse(b, kx - kr, Cy - kr, 2 * kr, 2 * kr);
             if (T.KnobBorder != Color.Empty) using (var kp = new Pen(T.KnobBorder, T.D(2))) g.DrawEllipse(kp, kx - kr, Cy - kr, 2 * kr, 2 * kr);
-            T.Fill(g, ValR, T.D(7), T.Field);
+            T.FillField(g, ValR, T.D(7), T.Field);
             T.Txt(g, val + Unit, T.Bold, ValR, T.Text, T.C);
         }
 
         void Btn(Graphics g, Rectangle r, string glyph)
         {
             bool h = Hover && r.Contains(M);
-            T.Fill(g, r, T.D(6), h ? T.CardHi : T.Field);
+            T.FillField(g, r, T.D(6), h ? T.CardHi : T.Field);
             T.Txt(g, glyph, T.IconSmall, r, h ? T.Accent : T.Dim, T.C);
         }
     }
@@ -463,7 +552,7 @@ namespace CrosshairOverlay
             Graphics g = Prep(e);
             T.Txt(g, Text, T.Body, new Rectangle(0, 0, LabelW - T.D(8), Height), T.Text, T.L);
             Rectangle b = Box;
-            T.Fill(g, b, T.D(8), Hover && b.Contains(M) ? T.CardHi : T.Field);
+            T.FillField(g, b, T.D(8), Hover && b.Contains(M) ? T.CardHi : T.Field);
             T.Txt(g, "", T.IconSmall, LeftR, LeftR.Contains(M) ? T.Accent : T.Dim, T.C);
             T.Txt(g, "", T.IconSmall, RightR, RightR.Contains(M) ? T.Accent : T.Dim, T.C);
             string s = Items.Length > 0 ? Items[idx] : "";
@@ -508,7 +597,7 @@ namespace CrosshairOverlay
                 if (Hover && r.Contains(M) && Sw[i] != val) T.Stroke(g, r, T.D(6), T.Dim, 1);
             }
             Rectangle c = CustomR;
-            T.Fill(g, c, T.D(8), Hover && c.Contains(M) ? T.CardHi : T.Field);
+            T.FillField(g, c, T.D(8), Hover && c.Contains(M) ? T.CardHi : T.Field);
             var sq = new Rectangle(c.X + T.D(8), c.Y + T.D(7), T.D(16), T.D(16));
             T.Fill(g, sq, T.D(4), T.Rgb(val));
             T.Stroke(g, sq, T.D(4), T.Border, 1);
@@ -588,7 +677,7 @@ namespace CrosshairOverlay
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = Prep(e);
-            T.Fill(g, new RectangleF(0, 0, Width - 1, Height - 1), T.D(9), T.Field);
+            T.FillField(g, new RectangleF(0, 0, Width, Height), T.D(9), T.Field);
             int w = SegW;
             for (int i = 0; i < Items.Length; i++)
             {
@@ -607,6 +696,7 @@ namespace CrosshairOverlay
         public string Sub;
         public bool Selected, ShowDelete, ShowStatus, StatusOn, Horizontal;
         public int ThumbH;
+        public int Bg = 2;
         public Action Deleted;
 
         public ThumbCard(string title) { Text = title; Cursor = Cursors.Hand; }
@@ -625,7 +715,7 @@ namespace CrosshairOverlay
             T.Fill(g, r, T.D(10), Hover ? T.CardHi : T.Card);
             int p = T.D(6);
             var thumb = Horizontal ? new Rectangle(p, p, Height - 2 * p, Height - 2 * p) : new Rectangle(p, p, Width - 2 * p, ThumbH);
-            T.Fill(g, thumb, T.D(7), T.Thumb);
+            T.PaintBackdrop(g, thumb, Bg, T.D(7));
             if (Shape != null)
             {
                 Settings s = Shape();
@@ -693,30 +783,7 @@ namespace CrosshairOverlay
             T.Stroke(g, full, T.D(12), T.Border, 1);
         }
 
-        void PaintBg(Graphics g)
-        {
-            var r = new Rectangle(0, 0, Width, Height);
-            if (Bg == 1)
-            {
-                using (var b = new LinearGradientBrush(r, T.Rgb(0xdfe3e8), T.Rgb(0xa5adb8), 90f)) g.FillRectangle(b, r);
-                return;
-            }
-            if (Bg == 2)
-            {
-                int hz = Height * 52 / 100;
-                var sky = new Rectangle(0, 0, Width, hz);
-                var ground = new Rectangle(0, hz, Width, Height - hz);
-                using (var b = new LinearGradientBrush(sky, T.Rgb(0x9cc3e6), T.Rgb(0xf0d3a6), 90f)) g.FillRectangle(b, sky);
-                using (var b = new LinearGradientBrush(ground, T.Rgb(0x8a6a50), T.Rgb(0x4a3629), 90f)) g.FillRectangle(b, ground);
-                using (var b = new SolidBrush(T.Rgb(0xc9a27c))) g.FillRectangle(b, 0, Height * 22 / 100, Width * 30 / 100, hz - Height * 22 / 100);
-                using (var b = new SolidBrush(T.Rgb(0xa8825f))) g.FillRectangle(b, Width * 30 / 100, Height * 30 / 100, Width * 8 / 100, hz - Height * 30 / 100);
-                using (var b = new SolidBrush(T.Rgb(0x6f8fa8))) g.FillRectangle(b, Width * 70 / 100, Height * 18 / 100, Width * 30 / 100, hz - Height * 18 / 100);
-                using (var b = new SolidBrush(T.Rgb(0x55707f))) g.FillRectangle(b, Width * 58 / 100, Height * 38 / 100, Width * 12 / 100, hz - Height * 38 / 100);
-                using (var b = new SolidBrush(T.Rgb(0x3b2a20))) g.FillRectangle(b, 0, hz, Width, T.D(3));
-                return;
-            }
-            using (var b = new LinearGradientBrush(r, T.Rgb(0x222731), T.Rgb(0x0c0e12), 90f)) g.FillRectangle(b, r);
-        }
+        void PaintBg(Graphics g) { T.PaintBackdrop(g, new Rectangle(0, 0, Width, Height), Bg); }
 
         // One grid cell = one real screen pixel. Lines sit on pixel boundaries, aligned to the screen centre.
         void PaintPixelGrid(Graphics g)
@@ -724,8 +791,8 @@ namespace CrosshairOverlay
             if (Zoom < 3) return;
             SmoothingMode sm = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.None;
-            int alpha = Bg == 1 ? 26 : 18;
-            Color c = Bg == 1 ? Color.FromArgb(alpha, 0, 0, 0) : Color.FromArgb(alpha, 255, 255, 255);
+            int alpha = Bg == 0 ? 18 : 26;
+            Color c = Bg == 0 ? Color.FromArgb(alpha, 255, 255, 255) : Color.FromArgb(alpha, 0, 0, 0);
             using (var pen = new Pen(c))
             {
                 int cx = Width / 2, cy = Height / 2;

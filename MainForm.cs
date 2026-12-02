@@ -87,8 +87,13 @@ namespace CrosshairOverlay
             var content = new Panel { Dock = DockStyle.Fill, BackColor = T.Main };
             var right = new Panel { Dock = DockStyle.Right, Width = D(330), BackColor = T.Side };
             var side = new Panel { Dock = DockStyle.Left, Width = D(220), BackColor = T.Side };
+            // thin divider lines between the sidebar, the page and the preview panel
+            var lineR = new Panel { Dock = DockStyle.Right, Width = Math.Max(1, D(1)), BackColor = T.Border };
+            var lineL = new Panel { Dock = DockStyle.Left, Width = Math.Max(1, D(1)), BackColor = T.Border };
             Controls.Add(content);
+            Controls.Add(lineR);
             Controls.Add(right);
+            Controls.Add(lineL);
             Controls.Add(side);
 
             LoadData();
@@ -96,6 +101,7 @@ namespace CrosshairOverlay
             BuildRight(right);
             BuildPages(content);
             SelectPage(PageLibrary);
+            ApplyViewBg();
 
             overlay = new OverlayForm();
 
@@ -263,8 +269,11 @@ namespace CrosshairOverlay
             preview.Rgb = CurrentRgb;
             right.Controls.Add(preview);
 
-            var seg = new Segment(new[] { "Dark", "Light", "Scene" }) { BackColor = T.Side, Bounds = new Rectangle(D(16), D(364), D(298), D(36)) };
-            seg.Changed = i => { preview.Bg = i; preview.Invalidate(); };
+            // background behind every crosshair preview (this panel, Library/Saved cards, Editor cards)
+            var seg = new Segment(new[] { "Dark", "Light", "Wall" }) { BackColor = T.Side, Bounds = new Rectangle(D(16), D(364), D(298), D(36)) };
+            seg.Index = Math.Max(0, Math.Min(2, cfg.ViewBg));
+            preview.Bg = seg.Index;
+            seg.Changed = i => { cfg.ViewBg = i; dirty = true; ApplyViewBg(); };
             right.Controls.Add(seg);
 
             var zoom = new SliderRow("Zoom", 1, 10) { BackColor = T.Side, LabelW = D(52), Unit = "x", Bounds = new Rectangle(D(16), D(408), D(298), D(36)) };
@@ -491,7 +500,7 @@ namespace CrosshairOverlay
             Settings c = s.Clone(), d = new Settings();
             c.Visible = d.Visible; c.OnlyValorant = d.OnlyValorant; c.Monitor = d.Monitor;
             c.OffsetX = d.OffsetX; c.OffsetY = d.OffsetY; c.ToggleKey = d.ToggleKey; c.MenuKey = d.MenuKey;
-            c.EvenLock = d.EvenLock; c.LightTheme = d.LightTheme;
+            c.EvenLock = d.EvenLock; c.LightTheme = d.LightTheme; c.ViewBg = d.ViewBg;
             return c.Serialize(';');
         }
 
@@ -951,6 +960,16 @@ namespace CrosshairOverlay
 
         void RefreshControls() { foreach (Action a in refreshers) a(); }
 
+        void ApplyViewBg()
+        {
+            int bg = Math.Max(0, Math.Min(2, cfg.ViewBg));
+            preview.Bg = bg;
+            preview.Invalidate();
+            if (libGrid != null) { libGrid.Bg = bg; libGrid.Invalidate(); }
+            if (savedGrid != null) { savedGrid.Bg = bg; savedGrid.Invalidate(); }
+            if (elemCards != null) foreach (ThumbCard c in elemCards) { c.Bg = bg; c.Invalidate(); }
+        }
+
         // switch the whole window to the chosen theme right away
         void ApplyThemeNow()
         {
@@ -1262,6 +1281,7 @@ namespace CrosshairOverlay
             p.MenuKey = cfg.MenuKey;
             p.EvenLock = cfg.EvenLock;
             p.LightTheme = cfg.LightTheme;
+            p.ViewBg = cfg.ViewBg;
             cfg = p;
             RefreshControls();
             Changed();

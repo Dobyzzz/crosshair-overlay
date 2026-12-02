@@ -117,6 +117,7 @@ namespace CrosshairOverlay
         public string SelectedKey;
         public bool ShowRank;
         public string EmptyText = "";
+        public int Bg = 2; // backdrop behind crosshairs: 0 dark, 1 light, 2 wall
 
         readonly Dictionary<Preset, Bitmap> cache = new Dictionary<Preset, Bitmap>();
         int scroll, hoverIdx = -1;
@@ -279,10 +280,10 @@ namespace CrosshairOverlay
             T.Fill(g, rf, T.D(10), hov ? T.CardHi : T.Card);
             int pd = T.D(6);
             var thumb = new Rectangle(r.X + pd, r.Y + pd, r.Width - 2 * pd, ThumbH);
-            T.Fill(g, thumb, T.D(7), T.Thumb);
+            T.PaintBackdrop(g, thumb, Bg, T.D(7));
 
             Bitmap b = Thumb(p);
-            int zoom = Math.Max(1, Math.Min(4, (int)(Math.Min(thumb.Width, thumb.Height) * 0.85 / b.Width)));
+            int zoom = Math.Max(1, Math.Min(5, (int)(Math.Min(thumb.Width, thumb.Height) * 0.85 / b.Width)));
             g.SetClip(thumb);
             g.InterpolationMode = InterpolationMode.NearestNeighbor;
             g.PixelOffsetMode = PixelOffsetMode.Half;
