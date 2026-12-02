@@ -21,7 +21,7 @@ namespace CrosshairOverlay
         // Bump this (and the three assembly versions above) for every release.
         public const string Version = "1.0.0";
         // GitHub repository ("owner/name") whose Releases deliver updates. Empty = update check off.
-        public const string UpdateRepo = "Jinglebell050/crosshair-overlay";
+        public const string UpdateRepo = "Dobyzzz/crosshair-overlay";
         public const string ExeName = "CrosshairOverlay.exe";
         public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\CrosshairOverlay";
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

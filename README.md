@@ -6,7 +6,7 @@
 
 A free crosshair overlay for **Valorant** and FPS games on Windows. Pick from our curated library of iconic pro crosshairs, Studio Originals, Aim Styles and Fun & Meme designs — or craft your own and copy valid Valorant crosshair codes (`0;P;...`) in one click.
 
-**[⬇ Download the latest version](https://github.com/Jinglebell050/crosshair-overlay/releases/latest)** (file: `CrosshairOverlay-Setup.exe`)
+**[⬇ Download the latest version](https://github.com/Dobyzzz/crosshair-overlay/releases/latest)** (file: `CrosshairOverlay-Setup.exe`)
 
 ## Features
 
@@ -21,7 +21,7 @@ A free crosshair overlay for **Valorant** and FPS games on Windows. Pick from ou
 
 ## Install
 
-1. Download `CrosshairOverlay-Setup.exe` from [Releases](https://github.com/Jinglebell050/crosshair-overlay/releases/latest) and run it.
+1. Download `CrosshairOverlay-Setup.exe` from [Releases](https://github.com/Dobyzzz/crosshair-overlay/releases/latest) and run it.
 2. If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. This appears because the file is not signed with a paid code-signing certificate.
 3. In Valorant, set **Settings → Video → Display Mode** to **Windowed Fullscreen**, and turn off the in-game crosshair.
 
@@ -48,14 +48,14 @@ The value must match the one on the release page. You can also upload the file t
 
 | Version | SHA-256 of `CrosshairOverlay-Setup.exe` |
 |---|---|
-| 1.0.0 | `82540d8dfbd54710a499c2799b6c679dbe9fcbdde5e98a4486de4836e9601523` |
+| 1.0.0 | `a8639f17bf3dba533de96a4bc8db1bd05dc14cfa33cb8bed412197cda79e8f79` |
 
 ## Build it yourself
 
 You only need Windows; the C# compiler from .NET Framework 4 is already part of Windows.
 
 ```powershell
-git clone https://github.com/Jinglebell050/crosshair-overlay.git
+git clone https://github.com/Dobyzzz/crosshair-overlay.git
 cd crosshair-overlay
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
