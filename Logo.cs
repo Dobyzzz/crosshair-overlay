@@ -1,4 +1,4 @@
-// App logo, drawn as vectors so it is sharp at every size (used for the .ico file and inside the app).
+// App logo ("Prism Wings"), drawn as vectors so it is sharp at every size (used for the .ico file and inside the app).
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -7,19 +7,14 @@ namespace CrosshairOverlay
 {
     public static class Logo
     {
-        // 1 = Aurora (gradient tile, white focus brackets)
-        // 2 = Ring   (dark tile, gradient open ring, red dot)
-        // 3 = Glass  (deep teal glass tile, four bars and a glowing dot)
-        public static int Style = 2;
-
         static Color C(int rgb, int a) { return Color.FromArgb(a, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
         static Color C(int rgb) { return C(rgb, 255); }
 
-        // superellipse ("squircle") tile, the soft rounded square used by modern app icons
+        // Superellipse ("squircle") tile, the soft rounded square used by modern app icons.
         static GraphicsPath Squircle(RectangleF r, double n)
         {
             var p = new GraphicsPath();
-            int steps = 96;
+            int steps = 128;
             var pts = new PointF[steps];
             double a = r.Width / 2, b = r.Height / 2, cx = r.X + a, cy = r.Y + b;
             for (int i = 0; i < steps; i++)
@@ -64,7 +59,7 @@ namespace CrosshairOverlay
             });
         }
 
-        // Draws the logo into the square `box`. `tile` = draw the app tile behind the mark.
+        // Draws the Prism Wings logo into the square `box`. `tile` = draw the app squircle tile behind the mark.
         public static void Draw(Graphics g, RectangleF box, bool tile)
         {
             GraphicsState st = g.Save();
@@ -73,128 +68,73 @@ namespace CrosshairOverlay
             g.TranslateTransform(box.X, box.Y);
             float k = box.Width / 256f;
             g.ScaleTransform(k, k);
-            float px = box.Width;
-            // small icons need bolder strokes to stay readable
-            float bold = px <= 20 ? 1.6f : px <= 32 ? 1.3f : px <= 48 ? 1.12f : 1f;
-
-            if (Style == 2) DrawRing(g, tile, bold, px);
-            else if (Style == 3) DrawGlass(g, tile, bold, px);
-            else DrawAurora(g, tile, bold, px);
+            DrawPrismWings(g, tile, box.Width);
             g.Restore(st);
         }
 
-        // 1: vivid mint -> cyan -> indigo gradient, white "focus" corner brackets and a dot
-        static void DrawAurora(Graphics g, bool tile, float bold, float px)
+        // Sculpted 3D faceted origami X-wings in 4 luminous hues converging on a bright center core.
+        static void DrawPrismWings(Graphics g, bool tile, float px)
         {
             if (tile)
-                using (GraphicsPath tp = Squircle(new RectangleF(8, 8, 240, 240), 5))
-                {
-                    using (var bg = new LinearGradientBrush(new RectangleF(8, 8, 240, 240), C(0x34d399), C(0x4f46e5), 50f))
-                    {
-                        var blend = new ColorBlend
-                        {
-                            Colors = new[] { C(0x34d399), C(0x06b6d4), C(0x4f46e5) },
-                            Positions = new[] { 0f, 0.48f, 1f }
-                        };
-                        bg.InterpolationColors = blend;
-                        g.FillPath(bg, tp);
-                    }
-                    Highlight(g, tp, 40);
-                }
-
-            float lo = px <= 20 ? 60 : 66, hi = 256 - lo, arm = px <= 20 ? 46 : 42, w = 18 * bold;
-            Color ink = tile ? Color.White : C(0x2dd4bf);
-            using (var shadow = new Pen(C(0x0b1f3a, 60), w + 6))
-            using (var pen = new Pen(ink, w))
             {
-                shadow.LineJoin = pen.LineJoin = LineJoin.Round;
-                shadow.StartCap = shadow.EndCap = pen.StartCap = pen.EndCap = LineCap.Round;
-                PointF[][] corners =
-                {
-                    new[] { new PointF(lo, lo + arm), new PointF(lo, lo), new PointF(lo + arm, lo) },
-                    new[] { new PointF(hi - arm, lo), new PointF(hi, lo), new PointF(hi, lo + arm) },
-                    new[] { new PointF(hi, hi - arm), new PointF(hi, hi), new PointF(hi - arm, hi) },
-                    new[] { new PointF(lo + arm, hi), new PointF(lo, hi), new PointF(lo, hi - arm) },
-                };
-                if (tile && px > 24)
-                {
-                    g.TranslateTransform(0, 4);
-                    foreach (PointF[] c in corners) g.DrawLines(shadow, c);
-                    g.TranslateTransform(0, -4);
-                }
-                foreach (PointF[] c in corners) g.DrawLines(pen, c);
-            }
-            float dr = 17 * bold;
-            if (px > 24) Glow(g, 128, 128, dr * 2.6f, Color.FromArgb(120, 255, 255, 255));
-            using (var dot = new SolidBrush(ink)) g.FillEllipse(dot, 128 - dr, 128 - dr, 2 * dr, 2 * dr);
-        }
-
-        // 2: near-black tile, thick gradient ring open at the top-right, red dot
-        static void DrawRing(Graphics g, bool tile, float bold, float px)
-        {
-            if (tile)
                 using (GraphicsPath tp = Squircle(new RectangleF(8, 8, 240, 240), 5))
                 {
-                    using (var bg = new LinearGradientBrush(new RectangleF(8, 8, 240, 240), C(0x1f2937), C(0x030712), 70f))
-                        g.FillPath(bg, tp);
-                    Clipped(g, tp, delegate { Glow(g, 128, 128, 120, C(0x14b8a6, 60)); });
-                    Highlight(g, tp, 22);
-                    if (px > 24) using (var border = new Pen(C(0xffffff, 28), 2.5f)) g.DrawPath(border, tp);
-                }
-
-            float r = 64, w = 30 * Math.Min(bold, 1.25f);
-            var rr = new RectangleF(128 - r, 128 - r, 2 * r, 2 * r);
-            using (var grad = new LinearGradientBrush(new RectangleF(128 - r - w, 128 - r - w, 2 * (r + w), 2 * (r + w)), C(0x5eead4), C(0x6366f1), 45f))
-            using (var pen = new Pen(grad, w))
-            {
-                pen.StartCap = pen.EndCap = LineCap.Round;
-                g.DrawArc(pen, rr, -40, 310); // open gap at the top-right
-            }
-            float dr = 19 * bold;
-            if (px > 24) Glow(g, 128, 128, dr * 2.8f, C(0xff4d6d, 150));
-            using (var dot = new SolidBrush(C(0xff4d6d))) g.FillEllipse(dot, 128 - dr, 128 - dr, 2 * dr, 2 * dr);
-        }
-
-        // 3: deep teal glass tile, four rounded bars and a glowing cyan dot
-        static void DrawGlass(Graphics g, bool tile, float bold, float px)
-        {
-            if (tile)
-                using (GraphicsPath tp = Squircle(new RectangleF(8, 8, 240, 240), 5))
-                {
-                    using (var bg = new LinearGradientBrush(new RectangleF(8, 8, 240, 240), C(0x115e59), C(0x042f2e), 60f))
+                    using (var bg = new LinearGradientBrush(new RectangleF(8, 8, 240, 240), C(0x181533), C(0x080914), 50f))
                         g.FillPath(bg, tp);
                     Clipped(g, tp, delegate
                     {
-                        Glow(g, 70, 60, 150, C(0x5eead4, 70));
-                        Glow(g, 200, 210, 120, C(0x0891b2, 60));
+                        Glow(g, 128, 108, 145, C(0x6366f1, 70));
+                        Glow(g, 128, 178, 120, C(0x14b8a6, 56));
                     });
-                    Highlight(g, tp, 45);
-                    if (px > 24) using (var border = new Pen(C(0xffffff, 45), 2.5f)) g.DrawPath(border, tp);
+                    Highlight(g, tp, 24);
+                    if (px > 24) using (var border = new Pen(C(0xffffff, 34), 2.5f)) g.DrawPath(border, tp);
                 }
+            }
 
-            float inner = px <= 20 ? 34 : 38, outer = px <= 20 ? 104 : 98, w = 22 * bold;
-            using (var pen = new Pen(C(0xf0fdfa), w))
-            using (var shadow = new Pen(C(0x022c22, 90), w + 6))
+            Color[][] wingCols = {
+                new[] { C(0x5eead4), C(0x0ea5e9), C(0x0369a1) }, // top-left: mint -> sky
+                new[] { C(0x38bdf8), C(0x6366f1), C(0x4338ca) }, // top-right: sky -> indigo
+                new[] { C(0xa78bfa), C(0xec4899), C(0xbe185d) }, // bottom-right: violet -> magenta
+                new[] { C(0xfb7185), C(0xf97316), C(0xc2410c) }  // bottom-left: rose -> orange
+            };
+
+            float outer = px <= 20 ? 90f : 84f;
+            for (int i = 0; i < 4; i++)
             {
-                pen.StartCap = pen.EndCap = shadow.StartCap = shadow.EndCap = LineCap.Round;
-                PointF[][] seg =
-                {
-                    new[] { new PointF(128, 128 - outer), new PointF(128, 128 - inner) },
-                    new[] { new PointF(128, 128 + inner), new PointF(128, 128 + outer) },
-                    new[] { new PointF(128 - outer, 128), new PointF(128 - inner, 128) },
-                    new[] { new PointF(128 + inner, 128), new PointF(128 + outer, 128) },
+                GraphicsState st = g.Save();
+                g.TranslateTransform(128, 128);
+                g.RotateTransform(i * 90f);
+
+                PointF[] f1 = {
+                    new PointF(-outer, -outer),
+                    new PointF(-36, -74),
+                    new PointF(-14, -22),
+                    new PointF(-28, -28)
                 };
+                PointF[] f2 = {
+                    new PointF(-outer, -outer),
+                    new PointF(-28, -28),
+                    new PointF(-22, -14),
+                    new PointF(-74, -36)
+                };
+
+                using (var b1 = new LinearGradientBrush(new PointF(-outer, -outer), new PointF(-14, -22), wingCols[i][0], wingCols[i][1]))
+                    g.FillPolygon(b1, f1);
+                using (var b2 = new LinearGradientBrush(new PointF(-outer, -outer), new PointF(-22, -14), wingCols[i][1], wingCols[i][2]))
+                    g.FillPolygon(b2, f2);
+
                 if (px > 24)
                 {
-                    g.TranslateTransform(0, 4);
-                    foreach (PointF[] s in seg) g.DrawLine(shadow, s[0], s[1]);
-                    g.TranslateTransform(0, -4);
+                    using (var pen = new Pen(C(0xffffff, 120), 2.0f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                        g.DrawLine(pen, -outer + 2, -outer + 2, -28, -28);
                 }
-                foreach (PointF[] s in seg) g.DrawLine(pen, s[0], s[1]);
+                g.Restore(st);
             }
-            float dr = 15 * bold;
-            if (px > 24) Glow(g, 128, 128, dr * 3f, C(0x22d3ee, 170));
-            using (var dot = new SolidBrush(C(0x67e8f9))) g.FillEllipse(dot, 128 - dr, 128 - dr, 2 * dr, 2 * dr);
+
+            float r = px <= 20 ? 19f : px <= 32 ? 16.5f : 14.5f;
+            if (px > 24) Glow(g, 128, 128, 42, C(0x38bdf8, 155));
+            using (var b = new SolidBrush(Color.White))
+                g.FillEllipse(b, 128 - r, 128 - r, 2 * r, 2 * r);
         }
 
         public static Bitmap Render(int size, bool tile)
